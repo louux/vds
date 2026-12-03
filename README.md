@@ -7,7 +7,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 ## Features
 
 - **Artwork:** PDF (all pages) or an image as the background.
-- **Data:** load a spreadsheet (xlsx, xls, csv), or create a numbered sequence for tickets:
+- **Data:** load a spreadsheet (xlsx, xls, csv), create a numbered sequence for tickets, or use both (each spreadsheet row gets the next number):
   - start, end and count by
   - count backwards
   - leading zeros
@@ -31,8 +31,8 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 1. Download or clone this repository.
 2. Open `index.html` in a web browser (Chrome, Safari, Firefox or Edge).
 3. Step 1, **Artwork:** click **Load PDF or image**.
-4. Step 2, **Data:** click **Spreadsheet** to load an xlsx, xls or csv file, or **Numbering** for numbered tickets.
-5. Step 3, **Text fields:** click **Add text field** and drag it into place. Its settings open on the right: what it shows, font, size, colour and style. Less-used settings are under **More options**. Press Esc or × to close them.
+4. Step 2, **Data:** click **Spreadsheet** to load an xlsx, xls or csv file, or **Numbering** for numbered tickets. To use both, click **+ Add numbering** or **+ Add a spreadsheet** afterwards.
+5. Step 3, **Text fields:** click **Add text field** and drag it into place. Each new field appears under the last one. Its settings open on the right: what it shows, font, size, colour and style. Less-used settings are under **More options**. Press Esc or × to close them.
 6. Use the bar under the artwork to step through the records, switch PDF pages, zoom and open the **PDF check**.
 7. Click **Save project** (top right) to keep the job as an `.apvd` file. Click **Open project** to pick it up again.
 8. Step 4: click **Export PDF** (top right) to make the finished PDF.
