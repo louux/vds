@@ -143,11 +143,22 @@ const FONT_FILES={
   'Caveat':{css:'Caveat',pkg:'caveat',ver:'4.5.10',faces:'400n 700n'},
   'Georgia':{css:'Gelasio',pkg:'gelasio',ver:'4.5.10',faces:'400n 700n 400i 700i'},
   'Arial':{css:'Arimo',pkg:'arimo',ver:'4.5.11',faces:'400n 700n 400i 700i'},
-  'Times New Roman':{css:'Tinos',pkg:'tinos',ver:'4.5.9',faces:'400n 700n 400i 700i'}
+  'Times New Roman':{css:'Tinos',pkg:'tinos',ver:'4.5.9',faces:'400n 700n 400i 700i'},
+  // The 10 most used sans serif fonts on Google Fonts. sub:'latin' = English and Western European letters only (smaller files).
+  'Roboto':{css:'Roboto',pkg:'roboto',ver:'4.5.8',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Open Sans':{css:'Open Sans',pkg:'open-sans',ver:'4.5.14',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Montserrat':{css:'Montserrat',pkg:'montserrat',ver:'4.5.14',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Inter':{css:'Inter',pkg:'inter',ver:'4.5.15',faces:'400n 700n',sub:'latin'},
+  'Poppins':{css:'Poppins',pkg:'poppins',ver:'4.5.10',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Lato':{css:'Lato',pkg:'lato',ver:'4.5.10',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Roboto Condensed':{css:'Roboto Condensed',pkg:'roboto-condensed',ver:'4.5.9',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Raleway':{css:'Raleway',pkg:'raleway',ver:'4.5.12',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Noto Sans':{css:'Noto Sans',pkg:'noto-sans',ver:'4.5.11',faces:'400n 700n 400i 700i',sub:'latin'},
+  'Nunito Sans':{css:'Nunito Sans',pkg:'nunito-sans',ver:'4.5.10',faces:'400n 700n 400i 700i',sub:'latin'}
 };
-const FONTS=Object.keys(FONT_FILES);
+const FONTS=Object.keys(FONT_FILES).sort();
 const fontInfo=name=>FONT_FILES[name]||FONT_FILES.Archivo;
-const fontUrl=(F,face)=>`https://cdn.jsdelivr.net/npm/@fontsource/${F.pkg}@${F.ver}/files/${F.pkg}-all-${face.slice(0,3)}-${face[3]==='i'?'italic':'normal'}.woff`;
+const fontUrl=(F,face)=>`https://cdn.jsdelivr.net/npm/@fontsource/${F.pkg}@${F.ver}/files/${F.pkg}-${F.sub||'all'}-${face.slice(0,3)}-${face[3]==='i'?'italic':'normal'}.woff`;
 document.head.insertAdjacentHTML('beforeend','<style>'+Object.values(FONT_FILES).map(F=>F.faces.split(' ').map(fc=>
   `@font-face{font-family:'${F.css}';font-weight:${fc.slice(0,3)};font-style:${fc[3]==='i'?'italic':'normal'};font-display:swap;src:url(${fontUrl(F,fc)}) format('woff')}`).join('')).join('')+'</style>');
 // Which font file to use for bold/italic, and what has to be imitated because that file doesn't exist.
@@ -583,12 +594,15 @@ async function exportFont(doc,face,name){
 function shape(fi,text){
   let r=fi.cache.get(text);if(r)return r;
   const run=fi.font.layout(text);let w=0;for(const p of run.positions)w+=p.xAdvance;
-  r={run,w};if(fi.cache.size>5000)fi.cache.clear();fi.cache.set(text,r);return r;
+  const miss=[...new Set(text)].filter(c=>!/[\s\p{C}]/u.test(c)&&!fi.font.hasGlyphForCodePoint(c.codePointAt(0)));
+  r={run,w,miss};if(fi.cache.size>5000)fi.cache.clear();fi.cache.set(text,r);return r;
 }
 const widthOf=(fi,t,size)=>shape(fi,t).w*size/fi.upm;
 // The PDF instruction that draws one line, letter by letter with kerning.
+let expRec=0; // record being exported, for the missing-letters warning
 function showText(fi,text){
-  const {run}=shape(fi,text);let out='[<';
+  const {run,miss}=shape(fi,text);let out='[<';
+  for(const c of miss)if(!fi.missing.has(c))fi.missing.set(c,expRec+1); // letters not in the font file: they would print blank
   run.glyphs.forEach((g,k)=>{
     if(!fi.used.has(g.id))fi.used.set(g.id,g);
     out+=g.id.toString(16).padStart(4,'0');
@@ -690,7 +704,7 @@ async function exportPdf(){
     const fontsBy={};let fn=0;
     for(const a of art)for(const f of a.fields){
       const face=pickFace(f.font,f.b,f.i),key=face.F.pkg+face.face+(face.fakeB?'B':'')+(face.fakeI?'I':'');
-      if(!fontsBy[key]){info.textContent='Downloading font '+f.font+'…';fontsBy[key]=await exportFont(doc,face,f.font);fontsBy[key].key='F'+(++fn);fontDict.set(N('F'+fn),fontsBy[key].pf.ref)}
+      if(!fontsBy[key]){info.textContent='Downloading font '+f.font+'…';fontsBy[key]=await exportFont(doc,face,f.font);fontsBy[key].key='F'+(++fn);fontsBy[key].missing=new Map();fontDict.set(N('F'+fn),fontsBy[key].pf.ref)}
       f._fi=fontsBy[key];
     }
     const resRef=ctx.register(ctx.obj({XObject:xobj,Font:fontDict})); // shared by every page
@@ -703,6 +717,7 @@ async function exportPdf(){
     const total=rows.length*art.length;let done=0,last=performance.now();
     bar.max=total;
     for(let r=0;r<rows.length;r++){
+      expRec=r;
       for(const a of art){
         let s=a.draw+'q '+a.m.map(fmt).join(' ')+' cm\n';
         for(const f of a.fields)s+=fieldPdf(f,f.col?rows[r][f.col]:f.text,f._fi);
@@ -717,6 +732,13 @@ async function exportPdf(){
         if(job.stop)throw new Error('cancelled');
       }
     }
+    // Warn about letters the chosen fonts don't have (the screen borrows them from another font, the PDF can't)
+    const miss=Object.values(fontsBy).filter(fi=>fi.missing.size);
+    if(miss.length){
+      const byFont={};for(const fi of miss){const l=byFont[fi.name]||(byFont[fi.name]=new Map());for(const [c,r] of fi.missing)if(!l.has(c))l.set(c,r)}
+      const lines=Object.entries(byFont).map(([n,m])=>{const cs=[...m.keys()];return '• '+n+': '+cs.slice(0,20).join(' ')+(cs.length>20?' …':'')+' (first in record '+Math.min(...m.values())+')'});
+      if(!confirm('Some letters are not in the font, so they would be missing from the PDF:\n\n'+lines.join('\n')+'\n\nTo fix it, choose a font that has them (Arial and Times New Roman cover the most alphabets).\n\nSave the PDF anyway?'))throw new Error('missing');
+    }
     for(const g of kids)ctx.assign(g.ref,ctx.obj({Type:'Pages',Parent:rootRef,Kids:g.refs,Count:g.refs.length}));
     const root=ctx.lookup(rootRef);root.set(N('Kids'),ctx.obj(kids.map(g=>g.ref)));root.set(N('Count'),ctx.obj(total));
     bar.removeAttribute('value');info.textContent='Saving the PDF'+(total>2000?' (big jobs can take a minute)':'')+'…';
@@ -730,7 +752,7 @@ async function exportPdf(){
     const mb=bytes.length/1048576,secs=Math.round((performance.now()-t0)/1000);
     info.textContent='Saved '+saved+': '+total.toLocaleString()+' page'+(total>1?'s':'')+', '+(mb<1?Math.max(1,Math.round(mb*1024))+' KB':(Math.round(mb*10)/10)+' MB')+(secs>2?', in '+secs+' seconds':'')+'.';
   }catch(e){
-    info.textContent=e.message==='cancelled'?'Export cancelled. Nothing was saved.':'Could not export: '+e.message;
+    info.textContent=e.message==='cancelled'?'Export cancelled. Nothing was saved.':e.message==='missing'?'Export stopped because of missing letters. Nothing was saved.':'Could not export: '+e.message;
   }finally{show(false);S.exp=null}
 }
 $('expBtn').onclick=()=>exportPdf();
