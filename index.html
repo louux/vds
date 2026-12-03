@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Variable Data Studio</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏷️</text></svg>">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=Courier+Prime&family=Caveat&family=Oswald&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
@@ -61,6 +60,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 #pfBody .w{color:var(--acc);font-weight:600}
 #pfBody .sw{display:inline-block;width:12px;height:12px;border:1px solid var(--line);border-radius:2px;vertical-align:-2px;margin-right:6px}
 #pfBody table{border-collapse:collapse}#pfBody td{padding:2px 12px 2px 0}
+#expProg{display:flex;gap:6px;align-items:center;margin-top:8px}#expProg progress{flex:1;accent-color:var(--acc)}
 .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#667085;padding:20px;pointer-events:none}
 @media (max-width:860px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh auto;overflow:auto;height:auto}html,body{height:auto}}
 </style>
@@ -99,10 +99,16 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
       <button id="numOff" style="margin-top:8px">Turn off numbering</button>
     </div>
   </section>
-  <section id="fieldsSec" style="flex:1;min-height:0" hidden>
+  <section id="fieldsSec" style="flex:1 0 auto" hidden>
     <h2>Text fields</h2>
     <div class="row" style="margin-bottom:8px"><button id="add" class="p">Add field</button></div>
     <ul class="fl" id="list"></ul>
+  </section>
+  <section id="expSec" hidden>
+    <h2>Export</h2>
+    <button id="expBtn" class="p" style="width:100%">Export PDF</button>
+    <div id="expProg" hidden><progress id="expBar" max="1" value="0"></progress><button id="expStop">Cancel</button></div>
+    <div class="ok" id="expInfo">Makes one PDF with every record, the same size as the artwork.</div>
   </section>
 </aside>
 <main>
@@ -124,7 +130,34 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const S={fitSize:{},w:0,h:0,z:1,fields:[],cols:[],rows:[],idx:0,sel:null,n:0,pdf:null,pg:1,pages:1};
 const $=id=>document.getElementById(id);
-const FONTS=['Archivo','Playfair Display','Bebas Neue','Oswald','Courier Prime','Caveat','Georgia','Arial','Times New Roman'];
+
+/* ===== Fonts: the same font files are used on screen and inside exported PDFs, so both look the same ===== */
+// faces: weight + n (normal) or i (italic). Missing bold or italic is imitated, on screen and in the PDF.
+// Georgia, Arial and Times New Roman can't be put inside a PDF freely, so look-alikes with the same letter widths are used.
+const FONT_FILES={
+  'Archivo':{css:'Archivo',pkg:'archivo',ver:'4.5.11',faces:'400n 600n 700n 400i 700i'},
+  'Playfair Display':{css:'Playfair Display',pkg:'playfair-display',ver:'4.5.13',faces:'400n 700n 400i 700i'},
+  'Bebas Neue':{css:'Bebas Neue',pkg:'bebas-neue',ver:'4.5.9',faces:'400n'},
+  'Oswald':{css:'Oswald',pkg:'oswald',ver:'4.5.12',faces:'400n 700n'},
+  'Courier Prime':{css:'Courier Prime',pkg:'courier-prime',ver:'4.5.9',faces:'400n 700n 400i 700i'},
+  'Caveat':{css:'Caveat',pkg:'caveat',ver:'4.5.10',faces:'400n 700n'},
+  'Georgia':{css:'Gelasio',pkg:'gelasio',ver:'4.5.10',faces:'400n 700n 400i 700i'},
+  'Arial':{css:'Arimo',pkg:'arimo',ver:'4.5.11',faces:'400n 700n 400i 700i'},
+  'Times New Roman':{css:'Tinos',pkg:'tinos',ver:'4.5.9',faces:'400n 700n 400i 700i'}
+};
+const FONTS=Object.keys(FONT_FILES);
+const fontInfo=name=>FONT_FILES[name]||FONT_FILES.Archivo;
+const fontUrl=(F,face)=>`https://cdn.jsdelivr.net/npm/@fontsource/${F.pkg}@${F.ver}/files/${F.pkg}-all-${face.slice(0,3)}-${face[3]==='i'?'italic':'normal'}.woff`;
+document.head.insertAdjacentHTML('beforeend','<style>'+Object.values(FONT_FILES).map(F=>F.faces.split(' ').map(fc=>
+  `@font-face{font-family:'${F.css}';font-weight:${fc.slice(0,3)};font-style:${fc[3]==='i'?'italic':'normal'};font-display:swap;src:url(${fontUrl(F,fc)}) format('woff')}`).join('')).join('')+'</style>');
+// Which font file to use for bold/italic, and what has to be imitated because that file doesn't exist.
+function pickFace(name,b,i){
+  const F=fontInfo(name),has=F.faces.split(' '),w=b?'700':'400',s=i?'i':'n';
+  if(has.includes(w+s))return{F,face:w+s};
+  if(has.includes('400'+s))return{F,face:'400'+s,fakeB:b};
+  if(has.includes(w+'n'))return{F,face:w+'n',fakeI:i};
+  return{F,face:'400n',fakeB:b,fakeI:i};
+}
 const stage=$('stage'),layer=$('layer');
 
 async function loadArt(file){
@@ -161,7 +194,15 @@ function putArt(el){
   fit();pfUpdate();
 }
 async function loadData(file){
-  const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const buf=await file.arrayBuffer();
+  let wb;
+  if(/\.(csv|tsv|txt)$/i.test(file.name)){
+    // Text files: read as UTF-8; if that fails, it's an older Windows/Excel file
+    let text;
+    try{text=new TextDecoder('utf-8',{fatal:true}).decode(buf);}
+    catch{text=new TextDecoder('windows-1252').decode(buf);}
+    wb=XLSX.read(text.replace(/^﻿/,''),{type:'string'});
+  }else wb=XLSX.read(buf,{type:'array'});
   const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
   numOff(false);
   S.rows=rows;S.cols=rows.length?Object.keys(rows[0]):[];S.idx=0;S.src='sheet';S.sheetName=file.name;
@@ -200,7 +241,7 @@ function render(){
   layer.innerHTML='';
   S.fields.filter(onPage).forEach(f=>{
     const d=document.createElement('div');d.className='f'+(f.id===S.sel?' sel':'');
-    Object.assign(d.style,{left:f.x*S.z+'px',top:f.y*S.z+'px',width:f.w*S.z+'px',fontFamily:`'${f.font}',sans-serif`,fontSize:f.size*S.z+'px',color:f.color,fontWeight:f.b?700:400,fontStyle:f.i?'italic':'normal',textAlign:f.al});
+    Object.assign(d.style,{left:f.x*S.z+'px',top:f.y*S.z+'px',width:f.w*S.z+'px',fontFamily:`'${fontInfo(f.font).css}',sans-serif`,fontSize:f.size*S.z+'px',color:f.color,fontWeight:f.b?700:400,fontStyle:f.i?'italic':'normal',textAlign:f.al});
     d.textContent=val(f)||'\u00a0';
     const h=document.createElement('i');h.className='hd';d.appendChild(h);
     d.onpointerdown=e=>{
@@ -216,6 +257,7 @@ function render(){
     if(f.fit)fitText(d,f);
   });
   $('rec').textContent=S.rows.length?'Record '+(S.idx+1)+' of '+S.rows.length:'No records';
+  $('expSec').hidden=$('fieldsSec').hidden;
   list();props();
 }
 function list(){
@@ -497,6 +539,202 @@ function numOff(clear=true){
 }
 $('numBtn').onclick=numOn;$('numOff').onclick=()=>numOff();
 ['nStart','nEnd','nStep','nBack','nDig','nChk','nPre','nSuf'].forEach(id=>$(id).addEventListener(/nBack|nChk/.test(id)?'change':'input',applyNumbering));
+
+/* ===== Export: one PDF with every record, made inside the browser ===== */
+// The artwork is put in the PDF once and reused on every page, so it stays sharp and the file stays small.
+// Text is laid out the same way as on screen: same font files, line breaks, alignment and Shrink to fit.
+const FONTKIT_URL='https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js';
+const loadScript=src=>new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('could not download a tool the export needs (check your internet connection)'));document.head.appendChild(s)});
+const breathe=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>r();c.port2.postMessage(0)}); // lets the page redraw, even in a background tab
+const fmt=v=>String(Math.round(v*1000)/1000);
+const mul=(m,n)=>[m[0]*n[0]+m[1]*n[2],m[0]*n[1]+m[1]*n[3],m[2]*n[0]+m[3]*n[2],m[2]*n[1]+m[3]*n[3],m[4]*n[0]+m[5]*n[2]+n[4],m[4]*n[1]+m[5]*n[3]+n[5]];
+const inv=([a,b,c,d,e,f])=>{const t=a*d-b*c;return[d/t,-b/t,-c/t,a/t,(c*f-d*e)/t,(b*e-a*f)/t]};
+// Screen colours are turned into CMYK for printing. Pure black becomes 100% black ink only.
+function cmyk(hex){
+  const n=parseInt(String(hex).slice(1),16)||0,r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255,k=1-Math.max(r,g,b);
+  return k>=1?[0,0,0,1]:[(1-r-k)/(1-k),(1-g-k)/(1-k),(1-b-k)/(1-k),k];
+}
+// Font files for web pages (WOFF) are packed. Unpack into a normal TrueType font so it can go inside the PDF.
+async function woffToTtf(buf){
+  const v=new DataView(buf);if(v.getUint32(0)!==0x774F4646)return buf; // not WOFF
+  const num=v.getUint16(12),tables=[];
+  for(let i=0;i<num;i++){const o=44+i*20;tables.push({tag:v.getUint32(o),off:v.getUint32(o+4),comp:v.getUint32(o+8),len:v.getUint32(o+12),sum:v.getUint32(o+16)})}
+  const out=new Uint8Array(tables.reduce((n,t)=>n+((t.len+3)&~3),12+16*num)),ov=new DataView(out.buffer);
+  const es=Math.floor(Math.log2(num)),sr=2**es*16;
+  ov.setUint32(0,v.getUint32(4));ov.setUint16(4,num);ov.setUint16(6,sr);ov.setUint16(8,es);ov.setUint16(10,num*16-sr);
+  let pos=12+16*num;
+  for(let i=0;i<num;i++){const t=tables[i];let data=new Uint8Array(buf,t.off,t.comp);
+    if(t.comp<t.len)data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    ov.setUint32(12+i*16,t.tag);ov.setUint32(16+i*16,t.sum);ov.setUint32(20+i*16,pos);ov.setUint32(24+i*16,t.len);
+    out.set(data.subarray(0,t.len),pos);pos+=(t.len+3)&~3}
+  return out.buffer;
+}
+// One font file prepared for the PDF.
+async function exportFont(doc,face,name){
+  const res=await fetch(fontUrl(face.F,face.face)).catch(()=>null);
+  if(!res||!res.ok)throw new Error('could not download the font '+name+' (check your internet connection)');
+  // The whole font goes in: trimming fonts to the letters used breaks some of these font files.
+  const pf=await doc.embedFont(await woffToTtf(await res.arrayBuffer()),{subset:false}),e=pf.embedder,font=e.font;
+  // List the widths of exactly the letter shapes used, including alternate shapes some fonts swap in (e.g. Caveat).
+  const used=new Map();e.glyphCache={access:()=>[...used.values()].sort((a,b)=>a.id-b.id),invalidate(){}};
+  return{pf,e,font,used,name,upm:font.unitsPerEm,asc:font.ascent/font.unitsPerEm,desc:-font.descent/font.unitsPerEm,cache:new Map(),fakeB:face.fakeB,fakeI:face.fakeI};
+}
+// Letters of a line, with kerning, measured in font units.
+function shape(fi,text){
+  let r=fi.cache.get(text);if(r)return r;
+  const run=fi.font.layout(text);let w=0;for(const p of run.positions)w+=p.xAdvance;
+  r={run,w};if(fi.cache.size>5000)fi.cache.clear();fi.cache.set(text,r);return r;
+}
+const widthOf=(fi,t,size)=>shape(fi,t).w*size/fi.upm;
+// The PDF instruction that draws one line, letter by letter with kerning.
+function showText(fi,text){
+  const {run}=shape(fi,text);let out='[<';
+  run.glyphs.forEach((g,k)=>{
+    if(!fi.used.has(g.id))fi.used.set(g.id,g);
+    out+=g.id.toString(16).padStart(4,'0');
+    const adj=Math.round((g.advanceWidth-run.positions[k].xAdvance)*1000/fi.upm*100)/100;
+    if(adj)out+='>'+adj+'<';
+  });
+  return out+'>] TJ';
+}
+// Split text into lines that fit the field width, like the browser does (breaks at spaces, and inside very long words).
+function wrapLines(fi,text,size,maxW){
+  const out=[],fits=t=>widthOf(fi,t.replace(/ +$/,''),size)<=maxW+0.01;
+  for(const para of text.split('\n')){
+    const segs=[];let cur='';
+    for(let k=0;k<para.length;k++){const c=para[k],nx=para[k+1];cur+=c;
+      if(nx!==undefined&&((c===' '&&nx!==' ')||(c==='-'&&k>0&&para[k-1]!==' '&&/\p{L}/u.test(nx)))){segs.push(cur);cur=''}}
+    segs.push(cur);
+    let line='';
+    for(const sg of segs){
+      if(fits(line+sg)){line+=sg;continue}
+      if(line){out.push(line);line=''}
+      if(fits(sg)){line=sg;continue}
+      for(const ch of sg){if(line&&!fits(line+ch)){out.push(line);line=''}line+=ch}
+    }
+    out.push(line);
+  }
+  return out;
+}
+// PDF drawing instructions for one field on one record. Positions use the screen layout: y grows downwards.
+function fieldPdf(f,text,fi){
+  text=String(text??'').replace(/\r\n?/g,'\n').replace(/\t/g,' ');
+  if(!text.trim())return '';
+  let size=f.size,lines;
+  if(f.fit){ // Shrink to fit: one line, smaller only when wider than the field
+    lines=text.split('\n');const w=Math.max(...lines.map(l=>widthOf(fi,l,size)));
+    if(w>f.w+0.5)size=size*f.w/w*0.995;
+  }else lines=wrapLines(fi,text,size,f.w);
+  const lh=size*1.15,base=(lh-(fi.asc+fi.desc)*size)/2+fi.asc*size,[c,m,y,k]=cmyk(f.color).map(fmt);
+  let s='BT /'+fi.key+' '+fmt(size)+' Tf '+c+' '+m+' '+y+' '+k+' k\n';
+  if(fi.fakeB){ // imitation bold: outline the letters too, like the browser does
+    const r=size<=9?1/24:size>=36?1/32:1/24+(size-9)/27*(1/32-1/24);
+    s+=c+' '+m+' '+y+' '+k+' K '+fmt(size*r)+' w 2 Tr\n';
+  }
+  lines.forEach((ln,n)=>{
+    const t=ln.replace(/ +$/,'');if(!t)return;
+    const w=widthOf(fi,t,size),x=f.x+(f.al==='center'?(f.w-w)/2:f.al==='right'?f.w-w:0);
+    s+='1 0 '+(fi.fakeI?'0.2493':'0')+' 1 '+fmt(x)+' '+fmt(-(f.y+n*lh+base))+' Tm '+showText(fi,t)+'\n';
+  });
+  return s+'ET\n';
+}
+// Ask where to save first: Chrome and Edge only allow the save dialog right after a click.
+async function exportPdf(){
+  if(S.exp)return;
+  const info=$('expInfo');
+  if(!S.art||!S.rows.length){info.textContent='Load artwork and a spreadsheet (or set up numbering) first.';return}
+  const name=(S.projName||S.art.name.replace(/\.[^.]+$/,''))+' with data.pdf';
+  let handle=null;
+  if(window.showSaveFilePicker){
+    try{handle=await showSaveFilePicker({suggestedName:name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]})}
+    catch(e){if(e.name==='AbortError')return;info.textContent='Could not save: '+e.message;return}
+  }
+  const job=S.exp={stop:false},rows=S.rows,fields=JSON.parse(JSON.stringify(S.fields)),pages=S.pages,t0=performance.now();
+  const bar=$('expBar'),show=on=>{$('expProg').hidden=!on;$('expBtn').disabled=on};
+  show(true);bar.removeAttribute('value');info.textContent='Getting ready…';
+  try{
+    const {PDFDocument,PDFName}=PDFLib,N=k=>PDFName.of(k);
+    if(!window.fontkit)await loadScript(FONTKIT_URL);
+    const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
+    doc.setTitle(name.replace(/\.pdf$/,''));doc.setProducer('Variable Data Studio');doc.setCreator('Variable Data Studio');
+    const ctx=doc.context,xobj=ctx.obj({}),fontDict=ctx.obj({});
+    // Artwork pages: where they sit, their page boxes, and how screen positions map onto them
+    const art=[];
+    if(S.pdf){
+      const src=await S.lib;
+      if(src.isEncrypted)throw new Error('this PDF is password-protected or encrypted');
+      for(let n=1;n<=pages;n++){
+        const sp=src.getPage(n-1),mb=sp.getMediaBox(),vp=(await S.pdf.getPage(n)).getViewport({scale:1});
+        const has=k=>!!sp.node.get(N(k)),a={media:mb,rot:sp.getRotation().angle%360,m:mul([1,0,0,-1,0,0],inv(vp.transform)),fields:fields.filter(f=>(f.pg||1)===n)};
+        if(sp.node.getInheritableAttribute(N('CropBox')))a.crop=sp.getCropBox();
+        if(has('BleedBox'))a.bleed=sp.getBleedBox();if(has('TrimBox'))a.trim=sp.getTrimBox();if(has('ArtBox'))a.artBox=sp.getArtBox();
+        if(sp.node.Contents()){
+          const [ep]=await doc.embedPages([sp],[{left:mb.x,bottom:mb.y,right:mb.x+mb.width,top:mb.y+mb.height}],[[1,0,0,1,0,0]]);
+          xobj.set(N('A'+n),ep.ref);a.draw='q /A'+n+' Do Q\n';
+        }else a.draw='';
+        art.push(a);
+      }
+    }else{
+      let bytes=S.art.bytes,img;
+      if(/png/i.test(S.art.type))img=await doc.embedPng(bytes);
+      else if(/jpe?g/i.test(S.art.type))img=await doc.embedJpg(bytes);
+      else{ // other image types: turn into PNG first
+        const el=new Image();el.src=URL.createObjectURL(new Blob([bytes],{type:S.art.type}));await el.decode();
+        const cv=document.createElement('canvas');cv.width=el.naturalWidth;cv.height=el.naturalHeight;cv.getContext('2d').drawImage(el,0,0);
+        img=await doc.embedPng(await (await new Promise(r=>cv.toBlob(r,'image/png'))).arrayBuffer());
+      }
+      xobj.set(N('A1'),img.ref);
+      art.push({media:{x:0,y:0,width:S.w,height:S.h},rot:0,m:[1,0,0,1,0,S.h],fields:fields.filter(f=>(f.pg||1)===1),draw:'q '+fmt(S.w)+' 0 0 '+fmt(S.h)+' 0 0 cm /A1 Do Q\n'});
+    }
+    // Fonts used by the fields
+    const fontsBy={};let fn=0;
+    for(const a of art)for(const f of a.fields){
+      const face=pickFace(f.font,f.b,f.i),key=face.F.pkg+face.face+(face.fakeB?'B':'')+(face.fakeI?'I':'');
+      if(!fontsBy[key]){info.textContent='Downloading font '+f.font+'…';fontsBy[key]=await exportFont(doc,face,f.font);fontsBy[key].key='F'+(++fn);fontDict.set(N('F'+fn),fontsBy[key].pf.ref)}
+      f._fi=fontsBy[key];
+    }
+    const resRef=ctx.register(ctx.obj({XObject:xobj,Font:fontDict})); // shared by every page
+    // Page settings that are the same for every record: size, page boxes, rotation
+    const rootRef=doc.catalog.get(N('Pages')),kids=[];let group=null;
+    const arr=b=>[b.x,b.y,b.x+b.width,b.y+b.height];
+    for(const a of art){a.dict={Type:'Page',MediaBox:arr(a.media),Resources:resRef};
+      if(a.crop)a.dict.CropBox=arr(a.crop);if(a.bleed)a.dict.BleedBox=arr(a.bleed);if(a.trim)a.dict.TrimBox=arr(a.trim);if(a.artBox)a.dict.ArtBox=arr(a.artBox);if(a.rot)a.dict.Rotate=a.rot}
+    // Make the pages (grouped 500 at a time, so PDF readers find pages quickly)
+    const total=rows.length*art.length;let done=0,last=performance.now();
+    bar.max=total;
+    for(let r=0;r<rows.length;r++){
+      for(const a of art){
+        let s=a.draw+'q '+a.m.map(fmt).join(' ')+' cm\n';
+        for(const f of a.fields)s+=fieldPdf(f,f.col?rows[r][f.col]:f.text,f._fi);
+        s+='Q\n';
+        if(!group||group.refs.length===500){group={ref:ctx.nextRef(),refs:[]};kids.push(group)}
+        group.refs.push(ctx.register(ctx.obj({...a.dict,Parent:group.ref,Contents:ctx.register(ctx.flateStream(s))})));
+        done++;
+      }
+      if(performance.now()-last>60){
+        bar.value=done;info.textContent='Making page '+done.toLocaleString()+' of '+total.toLocaleString()+'…';
+        await breathe();last=performance.now();
+        if(job.stop)throw new Error('cancelled');
+      }
+    }
+    for(const g of kids)ctx.assign(g.ref,ctx.obj({Type:'Pages',Parent:rootRef,Kids:g.refs,Count:g.refs.length}));
+    const root=ctx.lookup(rootRef);root.set(N('Kids'),ctx.obj(kids.map(g=>g.ref)));root.set(N('Count'),ctx.obj(total));
+    bar.removeAttribute('value');info.textContent='Saving the PDF'+(total>2000?' (big jobs can take a minute)':'')+'…';
+    await breathe();
+    const bytes=await doc.save({useObjectStreams:true,objectsPerTick:5000,addDefaultPage:false});
+    if(job.stop)throw new Error('cancelled');
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    let saved=name;
+    if(handle){const w=await handle.createWritable();await w.write(blob);await w.close();saved=handle.name}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+    const mb=bytes.length/1048576,secs=Math.round((performance.now()-t0)/1000);
+    info.textContent='Saved '+saved+': '+total.toLocaleString()+' page'+(total>1?'s':'')+', '+(mb<1?Math.max(1,Math.round(mb*1024))+' KB':(Math.round(mb*10)/10)+' MB')+(secs>2?', in '+secs+' seconds':'')+'.';
+  }catch(e){
+    info.textContent=e.message==='cancelled'?'Export cancelled. Nothing was saved.':'Could not export: '+e.message;
+  }finally{show(false);S.exp=null}
+}
+$('expBtn').onclick=()=>exportPdf();
+$('expStop').onclick=()=>{if(S.exp){S.exp.stop=true;$('expInfo').textContent='Cancelling…'}};
 
 /* ===== Projects: save everything to one .apvd file on this computer, and open it again ===== */
 const NUM_IDS={start:'nStart',end:'nEnd',step:'nStep',back:'nBack',digits:'nDig',check:'nChk',before:'nPre',after:'nSuf'};

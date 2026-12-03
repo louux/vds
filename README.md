@@ -19,6 +19,8 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 - **PDF check:** a drawer that lists the CMYK values, RGB and spot colors, and transparency used, plus the media, crop, bleed, trim and art boxes in inches.
 - **Preview:** step through records, switch PDF pages and zoom.
 - **Projects:** save a whole job as one `.apvd` file (artwork, data or numbering settings, and all fields) and open it again later. Cmd+S (Ctrl+S on Windows) saves.
+- **Export PDF:** one PDF with every record, each the same size as the artwork. With a multi-page PDF, every record gets all the pages (for example front and back). The artwork stays sharp and keeps its colors and page boxes (trim, bleed). Text matches the preview, its fonts are embedded, and its color is saved as CMYK (black prints as 100% black). Jobs of hundreds of thousands of pages work, with a progress bar and a Cancel button.
+- **Fonts:** Archivo, Playfair Display, Bebas Neue, Oswald, Courier Prime, Caveat, plus Georgia, Arial and Times New Roman. For those last three the app uses free look-alikes with the same letter widths (Gelasio, Arimo, Tinos), both on screen and in the PDF, because the originals can't be embedded freely.
 
 ## How to use it
 
@@ -28,11 +30,12 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 4. Click **Add field**, drag it into place and choose its content and style on the right.
 5. Use the arrows at the top to step through the records.
 6. Click **Save project** to keep the job as an `.apvd` file. Click **Open project** to pick it up again.
+7. Click **Export PDF** (bottom of the left panel) to make the finished PDF.
 
 ## Privacy
 
-Your files never leave your computer: the PDF and spreadsheet are read inside your browser. An internet connection is needed only to load the app's fonts and its PDF and spreadsheet reading tools.
+Your files never leave your computer: the PDF and spreadsheet are read, and the finished PDF is made, inside your browser. An internet connection is needed only to load the app's fonts and its PDF and spreadsheet tools.
 
 ## Coming later
 
-- Exporting finished pages as PDF, including several-up layouts with cut-and-stack ordering
+- Several records per sheet (N-up) with cut-and-stack ordering
