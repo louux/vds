@@ -22,6 +22,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 - **Export PDF:** one PDF with every record, each the same size as the artwork. With a multi-page PDF, every record gets all the pages (for example front and back). The artwork stays sharp and keeps its colors and page boxes (trim, bleed). Text matches the preview, its fonts are embedded, and its color is saved as CMYK (black prints as 100% black). Jobs of hundreds of thousands of pages work, with a progress bar and a Cancel button.
 - **Fonts:** Archivo, Playfair Display, Bebas Neue, Oswald, Courier Prime, Caveat, plus Georgia, Arial and Times New Roman. For those last three the app uses free look-alikes with the same letter widths (Gelasio, Arimo, Tinos), both on screen and in the PDF, because the originals can't be embedded freely.
 - **Google Fonts:** the 10 most used sans serifs: Roboto, Open Sans, Montserrat, Inter, Poppins, Lato, Roboto Condensed, Raleway, Noto Sans and Nunito Sans (English and Western European letters). All fonts are free to use commercially.
+- **Your own fonts:** select a field and click **Load font file** to use your own .ttf, .otf or .woff font. Pick the Regular, Bold and Italic files together and they become one font. Fonts stay on your computer and aren't saved in the project, so load them again after opening a project. Fonts whose licence doesn't allow putting them in a PDF are refused.
 - **Missing letter check:** before saving, the export warns if a font doesn't have a letter your data uses (for example Polish Ł), so nothing prints blank.
 
 ## How to use it
@@ -40,5 +41,4 @@ Your files never leave your computer: the PDF and spreadsheet are read, and the 
 
 ## Coming later
 
-- Fonts installed on your computer, and loading your own font files
 - Several records per sheet (N-up) with cut-and-stack ordering

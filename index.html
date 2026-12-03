@@ -83,6 +83,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
     <h2>Spreadsheet</h2>
     <label class="btn" for="dataIn">Load xlsx, xls or csv</label>
     <input id="dataIn" type="file" accept=".xlsx,.xls,.csv,.tsv,.ods">
+    <input id="fontIn" type="file" accept=".ttf,.otf,.woff" multiple>
     <div class="ok" id="dataInfo">No data yet</div>
   </section>
   <section>
@@ -156,7 +157,7 @@ const FONT_FILES={
   'Noto Sans':{css:'Noto Sans',pkg:'noto-sans',ver:'4.5.11',faces:'400n 700n 400i 700i',sub:'latin'},
   'Nunito Sans':{css:'Nunito Sans',pkg:'nunito-sans',ver:'4.5.10',faces:'400n 700n 400i 700i',sub:'latin'}
 };
-const FONTS=Object.keys(FONT_FILES).sort();
+let FONTS=Object.keys(FONT_FILES).sort();
 const fontInfo=name=>FONT_FILES[name]||FONT_FILES.Archivo;
 const fontUrl=(F,face)=>`https://cdn.jsdelivr.net/npm/@fontsource/${F.pkg}@${F.ver}/files/${F.pkg}-${F.sub||'all'}-${face.slice(0,3)}-${face[3]==='i'?'italic':'normal'}.woff`;
 document.head.insertAdjacentHTML('beforeend','<style>'+Object.values(FONT_FILES).map(F=>F.faces.split(' ').map(fc=>
@@ -167,7 +168,38 @@ function pickFace(name,b,i){
   if(has.includes(w+s))return{F,face:w+s};
   if(has.includes('400'+s))return{F,face:'400'+s,fakeB:b};
   if(has.includes(w+'n'))return{F,face:w+'n',fakeI:i};
-  return{F,face:'400n',fakeB:b,fakeI:i};
+  const f0=has.includes('400n')?'400n':has[0]; // a loaded font may have only one style, e.g. just Bold
+  return{F,face:f0,fakeB:b&&f0[0]==='4',fakeI:i&&f0[3]==='n'};
+}
+/* Fonts loaded from the person's own files. They stay on this computer and last until the page is closed.
+   Regular, Bold, Italic and Bold Italic files of one family are grouped under one name. */
+async function loadFontFile(file){
+  if(!window.fontkit)await loadScript(FONTKIT_URL);
+  let buf=await file.arrayBuffer();
+  const sig=buf.byteLength>4?new DataView(buf).getUint32(0):0;
+  if(sig===0x774F4632)throw new Error('WOFF2 font files can\'t be used yet. Use the .ttf or .otf version of the font.');
+  if(sig===0x74746366)throw new Error('font collections (.ttc) can\'t be used. Use a single .ttf or .otf file.');
+  buf=await woffToTtf(buf);
+  let font;try{font=fontkit.create(new Uint8Array(buf))}catch(e){throw new Error('this is not a font file the app can read')}
+  if(!font.layout)throw new Error('this is not a font file the app can read');
+  const os2=font['OS/2']||{},fs=os2.fsType,bit=(k,n)=>fs&&(typeof fs==='number'?fs&n:fs[k]);
+  // The font's maker sets whether it may be put inside a PDF.
+  if(bit('noEmbedding',2))throw new Error('the licence of '+(font.fullName||'this font')+' does not allow putting it inside a PDF, so it can\'t be used for printing.');
+  if(bit('bitmapOnly',512))throw new Error('this font only allows low-quality bitmap embedding, so it can\'t be used for printing.');
+  let fam=(font.getName&&font.getName('preferredFamily'))||font.familyName||file.name.replace(/\.[^.]+$/,'');
+  if(FONT_FILES[fam]&&!FONT_FILES[fam].user)fam+=' (your file)'; // don't replace a built-in font
+  const wt=os2.usWeightClass||400,it=!!(os2.fsSelection&&os2.fsSelection.italic)||!!font.italicAngle||/italic|oblique/i.test(font.subfamilyName||'');
+  const face=(wt>=600?'700':'400')+(it?'i':'n');
+  const F=FONT_FILES[fam]||(FONT_FILES[fam]={css:'VDS '+fam,user:true,faces:'',files:{},wts:{},ff:{}});
+  // If two files fill the same slot (e.g. Light and Regular), keep the one closest to Regular/Bold.
+  if(F.files[face]&&Math.abs(F.wts[face]-+face.slice(0,3))<Math.abs(wt-+face.slice(0,3)))return {fam,face,kept:true};
+  const ff=new FontFace(F.css,buf.slice(0),{weight:face.slice(0,3),style:it?'italic':'normal'});
+  await ff.load();
+  if(F.ff[face])document.fonts.delete(F.ff[face]);
+  document.fonts.add(ff);
+  F.files[face]=buf;F.wts[face]=wt;F.ff[face]=ff;F.faces=Object.keys(F.files).join(' ');
+  FONTS=Object.keys(FONT_FILES).sort();
+  return {fam,face,style:font.subfamilyName||''};
 }
 const stage=$('stage'),layer=$('layer');
 
@@ -285,7 +317,9 @@ function props(){
   <label>Content</label><select id="pc"><option value="">Fixed text</option>${S.cols.map(c=>`<option ${c===f.col?'selected':''}>${c}</option>`).join('')}</select>
   ${f.col?'':`<label>Text</label><textarea id="pt" rows="3">${f.text.replace(/</g,'&lt;')}</textarea>`}
   ${f.col?lenInfo(f.col):''}
-  <label>Font</label><select id="pf">${opt(FONTS,f.font)}</select>
+  <label>Font</label><select id="pf">${opt(FONTS,f.font)}${FONT_FILES[f.font]?'':`<option value="${f.font.replace(/"/g,'&quot;')}" selected>${f.font.replace(/</g,'&lt;')} (not loaded)</option>`}</select>
+  <label class="btn" for="fontIn" style="margin-top:6px;font-size:12.5px">Load font file</label>
+  <p class="h" style="margin-top:4px">${S.fontMsg||(FONT_FILES[f.font]?'Use your own .ttf, .otf or .woff font. Pick several files at once for Regular, Bold and Italic.':'<span style="color:var(--acc)">This font comes from a file that isn\'t loaded. Load the font file to see and export it.</span>')}</p>
   <div class="row"><div><label>Size</label><input id="ps" type="number" min="4" max="400" value="${Math.round(f.size)}"></div><div><label>Color</label><input id="pk" type="color" value="${f.color}"></div></div>
   <label class="chk"><input type="checkbox" id="pfit" ${f.fit?'checked':''}> Shrink to fit</label>
   ${f.fit?`<p class="h">${S.fitSize[f.id]?'Shrunk to '+(Math.round(S.fitSize[f.id]*10)/10)+' pt on this record.':'Fits at full size on this record.'} Text stays on one line and only gets smaller if it is too wide.</p>`:''}
@@ -582,10 +616,17 @@ async function woffToTtf(buf){
 }
 // One font file prepared for the PDF.
 async function exportFont(doc,face,name){
-  const res=await fetch(fontUrl(face.F,face.face)).catch(()=>null);
-  if(!res||!res.ok)throw new Error('could not download the font '+name+' (check your internet connection)');
+  let buf;
+  if(face.F.user)buf=face.F.files[face.face]; // the person's own font file, already on this computer
+  else{
+    const res=await fetch(fontUrl(face.F,face.face)).catch(()=>null);
+    if(!res||!res.ok)throw new Error('could not download the font '+name+' (check your internet connection)');
+    buf=await woffToTtf(await res.arrayBuffer());
+  }
   // The whole font goes in: trimming fonts to the letters used breaks some of these font files.
-  const pf=await doc.embedFont(await woffToTtf(await res.arrayBuffer()),{subset:false}),e=pf.embedder,font=e.font;
+  const pf=await doc.embedFont(buf,{subset:false}),e=pf.embedder,font=e.font;
+  // .otf fonts with PostScript outlines go in whole, so the PDF must label them as OpenType.
+  if(e.isCFF&&e.isCFF())e.embedFontStream=async c=>c.register(c.flateStream(e.fontData,{Subtype:'OpenType'}));
   // List the widths of exactly the letter shapes used, including alternate shapes some fonts swap in (e.g. Caveat).
   const used=new Map();e.glyphCache={access:()=>[...used.values()].sort((a,b)=>a.id-b.id),invalidate(){}};
   return{pf,e,font,used,name,upm:font.unitsPerEm,asc:font.ascent/font.unitsPerEm,desc:-font.descent/font.unitsPerEm,cache:new Map(),fakeB:face.fakeB,fakeI:face.fakeI};
@@ -657,6 +698,8 @@ async function exportPdf(){
   if(S.exp)return;
   const info=$('expInfo');
   if(!S.art||!S.rows.length){info.textContent='Load artwork and a spreadsheet (or set up numbering) first.';return}
+  const notLoaded=[...new Set(S.fields.map(f=>f.font).filter(n=>!FONT_FILES[n]))];
+  if(notLoaded.length){info.innerHTML='<span style="color:var(--acc)">Load the font file for '+notLoaded.join(', ').replace(/</g,'&lt;')+' first (select a field that uses it, then Load font file).</span>';return}
   const name=(S.projName||S.art.name.replace(/\.[^.]+$/,''))+' with data.pdf';
   let handle=null;
   if(window.showSaveFilePicker){
@@ -811,12 +854,23 @@ async function openProject(file){
   if(p.page>1&&p.page<=S.pages)await showPage(p.page);
   render();
   S.projName=file.name.replace(/\.apvd$/i,'');
-  info.textContent='Opened '+file.name;
+  const need=[...new Set(S.fields.map(f=>f.font).filter(n=>!FONT_FILES[n]))]; // the person's own fonts aren't saved in the project
+  if(need.length)info.innerHTML='Opened '+file.name.replace(/</g,'&lt;')+'. <span style="color:var(--acc)">Load the font file for '+need.join(', ').replace(/</g,'&lt;')+' (select a field that uses it, then Load font file).</span>';
+  else info.textContent='Opened '+file.name;
 }
 $('projSave').onclick=()=>saveProject();
 $('projIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f).catch(err=>$('projInfo').textContent='Could not open that file: '+err.message)};
 
 $('artIn').onchange=e=>e.target.files[0]&&loadArt(e.target.files[0]).catch(err=>$('artInfo').textContent='Could not read that file: '+err.message);
+$('fontIn').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  const ok=[],bad=[];
+  for(const file of files){try{const r=await loadFontFile(file);ok.push(r)}catch(err){bad.push(file.name+': '+err.message)}}
+  const f=cur();if(f&&ok.length)f.font=ok[0].fam;
+  const fams=[...new Set(ok.map(r=>r.fam))];
+  S.fontMsg=(fams.length?'Loaded '+fams.join(', ')+' ('+ok.map(r=>r.style||r.face).join(', ')+'). It stays until you close the page.':'')+(bad.length?' <span style="color:var(--acc)">Could not use '+bad.join(' ').replace(/</g,'&lt;')+'</span>':'');
+  render();S.fontMsg='';
+};
 $('dataIn').onchange=e=>e.target.files[0]&&loadData(e.target.files[0]).catch(err=>$('dataInfo').textContent='Could not read that file: '+err.message);
 $('add').onclick=()=>{if(!S.w){$('artInfo').textContent='Load artwork first, then add fields.';return}addField({})};
 $('prev').onclick=()=>{if(S.rows.length){S.idx=(S.idx-1+S.rows.length)%S.rows.length;render()}};
