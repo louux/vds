@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Variable Data Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏷️</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=Courier+Prime&family=Caveat&family=Oswald&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+:root{--bg:#dde2e8;--panel:#f6f7f9;--ink:#1b2230;--mute:#667085;--line:#cdd3db;--acc:#c8226a;--accink:#fff;--field:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171b22;--panel:#222732;--ink:#e8ebf0;--mute:#98a2b3;--line:#363d4b;--acc:#ff5c9d;--accink:#1b2230;--field:#2c3240}}
+:root[data-theme="dark"]{--bg:#171b22;--panel:#222732;--ink:#e8ebf0;--mute:#98a2b3;--line:#363d4b;--acc:#ff5c9d;--accink:#1b2230;--field:#2c3240}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 Archivo,system-ui,sans-serif;display:grid;grid-template-columns:260px 1fr 250px;overflow:hidden}
+aside{background:var(--panel);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+aside.l{border-right:1px solid var(--line)}aside.r{border-left:1px solid var(--line)}
+h1{font-size:17px;margin:0;font-weight:600}
+h2{font-size:13px;margin:0 0 6px;font-weight:600}
+p.h{margin:0 0 8px;color:var(--mute);font-size:12.5px}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+button,.btn{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;display:inline-block}
+button:hover,.btn:hover{border-color:var(--acc)}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button.on{background:var(--ink);color:var(--panel)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input[type=file]{display:none}
+select,input[type=number],input[type=text],textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px}
+input[type=color]{width:100%;height:32px;padding:2px;background:var(--field);border:1px solid var(--line);border-radius:6px}
+.row{display:flex;gap:6px;align-items:center}.row>*{flex:1;min-width:0}
+label{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
+.fl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.fl li{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--field);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl li.sel{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.len{width:100%;text-align:left;margin-top:4px;font-size:12px;color:var(--mute)}.len span{color:var(--ink);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label.chk{color:var(--ink);font-size:13px;cursor:pointer;display:flex;gap:6px;align-items:center;margin-top:8px}
+.ok{color:var(--mute);font-size:12.5px;margin-top:5px}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar .sp{flex:1}
+.bar b{min-width:92px;text-align:center;font-weight:600}
+#wrap{flex:1;overflow:auto;padding:28px;display:grid}
+#stage{position:relative;margin:auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.28);flex:none}
+#stage canvas,#stage img{position:absolute;inset:0;width:100%;height:100%;display:block}
+#layer{position:absolute;inset:0}
+.f{position:absolute;white-space:pre-wrap;word-break:break-word;cursor:move;outline:1px dashed transparent;line-height:1.15;touch-action:none;user-select:none}
+.f:hover{outline-color:#c8226a99}.f.sel{outline:1.5px solid #c8226a}
+.f .hd{position:absolute;right:-5px;bottom:-5px;width:10px;height:10px;background:#c8226a;border-radius:2px;cursor:ew-resize;display:none}
+.f.sel .hd{display:block}
+#pf{background:var(--panel);border-top:1px solid var(--line)}
+#pfTab{display:block;margin:0 auto;border:none;background:none;padding:6px 14px;font-weight:600}
+#pfTab .warn{color:var(--acc)}
+#pfBody{max-height:42vh;overflow:auto;padding:4px 16px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;font-size:13px}
+#pfBody h3{font-size:12.5px;margin:0 0 6px;font-weight:600}
+#pfBody ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+#pfBody .w{color:var(--acc);font-weight:600}
+#pfBody .sw{display:inline-block;width:12px;height:12px;border:1px solid var(--line);border-radius:2px;vertical-align:-2px;margin-right:6px}
+#pfBody table{border-collapse:collapse}#pfBody td{padding:2px 12px 2px 0}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#667085;padding:20px;pointer-events:none}
+@media (max-width:860px){body{grid-template-columns:1fr;grid-template-rows:auto 60vh auto;overflow:auto;height:auto}html,body{height:auto}}
+</style>
+</head>
+<body>
+<aside class="l">
+  <h1>Variable Data Studio</h1>
+  <section>
+    <h2>Artwork</h2>
+    <label class="btn" for="artIn">Load PDF or image</label>
+    <input id="artIn" type="file" accept=".pdf,image/*">
+    <div class="ok" id="artInfo">No artwork yet</div>
+  </section>
+  <section>
+    <h2>Spreadsheet</h2>
+    <label class="btn" for="dataIn">Load xlsx, xls or csv</label>
+    <input id="dataIn" type="file" accept=".xlsx,.xls,.csv,.tsv,.ods">
+    <div class="ok" id="dataInfo">No data yet</div>
+  </section>
+  <section>
+    <h2>Numbering</h2>
+    <p class="h">For numbered tickets with no list.</p>
+    <button id="numBtn">Set up numbering</button>
+    <div id="numForm" hidden>
+      <div class="row"><div><label for="nStart">Start</label><input id="nStart" type="number" min="0" value="1"></div><div><label for="nEnd">End</label><input id="nEnd" type="number" min="0" value="100"></div><div><label for="nStep">Count by</label><input id="nStep" type="number" min="1" value="1"></div></div>
+      <label class="chk"><input type="checkbox" id="nBack"> Count backwards (high to low)</label>
+      <div class="row"><div><label for="nDig">Digits</label><input id="nDig" type="number" min="0" max="20" value="4"></div><div><label for="nChk">Check digit</label><select id="nChk"><option value="">None</option><option value="mod7">MOD 7</option><option value="mod9">MOD 9</option><option value="mod10">MOD 10 (Luhn)</option><option value="mod11">MOD 11</option></select></div></div>
+      <p class="h" style="margin-top:4px">Digits pads with zeros: 4 turns 1 into 0001. Use 0 for no zeros. A check digit is added right after the number.</p>
+      <div class="row"><div><label for="nPre">Text before</label><input id="nPre" type="text" placeholder="e.g. No. "></div><div><label for="nSuf">Text after</label><input id="nSuf" type="text"></div></div>
+      <div class="ok" id="numInfo"></div>
+      <button id="numOff" style="margin-top:8px">Turn off numbering</button>
+    </div>
+  </section>
+  <section id="fieldsSec" style="flex:1;min-height:0" hidden>
+    <h2>Text fields</h2>
+    <div class="row" style="margin-bottom:8px"><button id="add" class="p">Add field</button></div>
+    <ul class="fl" id="list"></ul>
+  </section>
+</aside>
+<main>
+  <div class="bar">
+    <button id="prev" aria-label="Previous record">‹</button><b id="rec">No records</b><button id="next" aria-label="Next record">›</button>
+    <span id="pgBar" style="display:none"><span class="sp"></span><button id="pgPrev" aria-label="Previous page">‹</button><b id="pgLbl">Page 1 of 1</b><button id="pgNext" aria-label="Next page">›</button></span>
+    <span class="sp"></span>
+    <button id="zo" aria-label="Zoom out">−</button><span id="zv">100%</span><button id="zi" aria-label="Zoom in">+</button><button id="fit">Fit</button>
+  </div>
+  <div id="wrap"><div id="stage"><div id="layer"></div><div class="empty" id="empty"><div><b>Load artwork to begin</b><br>Your PDF or image becomes the background.<br>Text fields sit on top of it.</div></div></div></div>
+  <div id="pf" hidden>
+    <button id="pfTab" aria-expanded="false" aria-controls="pfBody"><span id="pfSum">PDF check</span> <span id="pfArrow">▲</span></button>
+    <div id="pfBody" hidden></div>
+  </div>
+</main>
+<aside class="r" id="props"></aside>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const S={fitSize:{},w:0,h:0,z:1,fields:[],cols:[],rows:[],idx:0,sel:null,n:0,pdf:null,pg:1,pages:1};
+const $=id=>document.getElementById(id);
+const FONTS=['Archivo','Playfair Display','Bebas Neue','Oswald','Courier Prime','Caveat','Georgia','Arial','Times New Roman'];
+const stage=$('stage'),layer=$('layer');
+
+async function loadArt(file){
+  S.pdf=null;S.pages=1;S.pg=1;S.sel=null;S.lib=null;S.pfCache={};
+  if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){
+    const buf=await file.arrayBuffer();
+    S.lib=typeof PDFLib!=='undefined'?PDFLib.PDFDocument.load(buf.slice(0),{ignoreEncryption:true,updateMetadata:false}):Promise.reject(new Error('the PDF reading tool did not load (check your internet connection)'));
+    S.lib.catch(()=>{}); // errors are shown in the drawer
+    S.pdf=await pdfjsLib.getDocument({data:buf}).promise;
+    S.pages=S.pdf.numPages;
+    $('artInfo').textContent=file.name+(S.pages>1?' ('+S.pages+' pages)':'');
+    await showPage(1);
+  }else{
+    const el=new Image();el.src=URL.createObjectURL(file);await el.decode();
+    S.w=el.naturalWidth;S.h=el.naturalHeight;$('artInfo').textContent=file.name;
+    putArt(el);
+  }
+}
+// Draw one page of the loaded PDF as the background.
+async function showPage(n){
+  const pdf=S.pdf,pg=await pdf.getPage(n),v1=pg.getViewport({scale:1}),v=pg.getViewport({scale:3});
+  const el=document.createElement('canvas');el.width=v.width;el.height=v.height;
+  await pg.render({canvasContext:el.getContext('2d'),viewport:v}).promise;
+  if(pdf!==S.pdf)return; // a different file was loaded meanwhile
+  S.pg=n;S.w=v1.width;S.h=v1.height;S.sel=null;
+  putArt(el);
+}
+function putArt(el){
+  stage.querySelectorAll('canvas,img').forEach(e=>e.remove());
+  stage.prepend(el);$('empty').style.display='none';
+  $('pgBar').style.display=S.pages<2?'none':'contents';$('pgLbl').textContent='Page '+S.pg+' of '+S.pages;
+  fit();pfUpdate();
+}
+async function loadData(file){
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
+  numOff(false);
+  S.rows=rows;S.cols=rows.length?Object.keys(rows[0]):[];S.idx=0;S.src='sheet';
+  $('dataInfo').textContent=file.name+': '+rows.length+' rows, '+S.cols.length+' columns';
+  $('fieldsSec').hidden=!S.cols.length;
+  render();
+}
+function fit(){
+  if(!S.w)return;const w=$('wrap');
+  S.z=Math.min((w.clientWidth-56)/S.w,(w.clientHeight-56)/S.h);zoom(0);
+}
+function zoom(f){
+  S.z=Math.max(.1,Math.min(6,S.z*(f||1)));
+  stage.style.width=S.w*S.z+'px';stage.style.height=S.h*S.z+'px';
+  $('zv').textContent=Math.round(S.z*100)+'%';render();
+}
+const val=f=>f.col?(S.rows.length?S.rows[S.idx][f.col]??'':'{'+f.col+'}'):f.text;
+const cur=()=>S.fields.find(f=>f.id===S.sel);
+const onPage=f=>(f.pg||1)===S.pg; // each field belongs to one PDF page
+
+function addField(o){
+  const f={id:++S.n,x:S.w*.1,y:S.h*.1,w:S.w*.5,col:S.cols[0]||'',text:'New text',font:'Archivo',size:Math.max(10,Math.round(S.w/30)),color:'#000000',b:false,i:false,al:'left',pg:S.pg,...o};
+  S.fields.push(f);S.sel=f.id;render();return f;
+}
+// Shrink to fit: keep the text on one line and make it smaller only if it is wider than the field.
+function fitText(d,f){
+  d.style.whiteSpace='pre';d.style.fontSize=f.size*S.z+'px';delete S.fitSize[f.id];
+  const t=d.firstChild,avail=f.w*S.z;if(!t||!avail)return;
+  const rg=document.createRange();rg.selectNodeContents(t);
+  let size=f.size;
+  for(let k=0;k<4;k++){const w=rg.getBoundingClientRect().width;if(w<=avail+0.5)break;
+    size=size*avail/w*0.995;d.style.fontSize=size*S.z+'px'}
+  if(size<f.size)S.fitSize[f.id]=size;
+}
+function render(){
+  layer.innerHTML='';
+  S.fields.filter(onPage).forEach(f=>{
+    const d=document.createElement('div');d.className='f'+(f.id===S.sel?' sel':'');
+    Object.assign(d.style,{left:f.x*S.z+'px',top:f.y*S.z+'px',width:f.w*S.z+'px',fontFamily:`'${f.font}',sans-serif`,fontSize:f.size*S.z+'px',color:f.color,fontWeight:f.b?700:400,fontStyle:f.i?'italic':'normal',textAlign:f.al});
+    d.textContent=val(f)||'\u00a0';
+    const h=document.createElement('i');h.className='hd';d.appendChild(h);
+    d.onpointerdown=e=>{
+      S.sel=f.id;const rz=e.target===h,sx=e.clientX,sy=e.clientY,ox=f.x,oy=f.y,ow=f.w;
+      d.setPointerCapture(e.pointerId);
+      d.onpointermove=m=>{const dx=(m.clientX-sx)/S.z,dy=(m.clientY-sy)/S.z;
+        if(rz)f.w=Math.max(20,ow+dx);else{f.x=ox+dx;f.y=oy+dy}
+        d.style.left=f.x*S.z+'px';d.style.top=f.y*S.z+'px';d.style.width=f.w*S.z+'px';if(rz&&f.fit)fitText(d,f)};
+      d.onpointerup=()=>{d.onpointermove=d.onpointerup=null;render()};
+      list();props();
+    };
+    layer.appendChild(d);
+    if(f.fit)fitText(d,f);
+  });
+  $('rec').textContent=S.rows.length?'Record '+(S.idx+1)+' of '+S.rows.length:'No records';
+  list();props();
+}
+function list(){
+  const ul=$('list');ul.innerHTML='';
+  S.fields.filter(onPage).forEach(f=>{const li=document.createElement('li');li.className=f.id===S.sel?'sel':'';
+    li.textContent=(f.col?f.col+' · ':'Text · ')+(f.col?(val(f)||''):f.text);li.onclick=()=>{S.sel=f.id;render()};ul.appendChild(li)});
+  if(!S.fields.some(onPage))ul.innerHTML='<li style="cursor:default;color:var(--mute)">Add a field to place text on the artwork.</li>';
+}
+function props(){
+  const p=$('props'),f=cur();
+  if(!f){p.innerHTML='<h2>Field settings</h2><p class="h">Select a text field on the artwork to change its content, font and color.</p>';return}
+  const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
+  p.innerHTML=`<h2>Field settings</h2>
+  <label>Content</label><select id="pc"><option value="">Fixed text</option>${S.cols.map(c=>`<option ${c===f.col?'selected':''}>${c}</option>`).join('')}</select>
+  ${f.col?'':`<label>Text</label><textarea id="pt" rows="3">${f.text.replace(/</g,'&lt;')}</textarea>`}
+  ${f.col?lenInfo(f.col):''}
+  <label>Font</label><select id="pf">${opt(FONTS,f.font)}</select>
+  <div class="row"><div><label>Size</label><input id="ps" type="number" min="4" max="400" value="${Math.round(f.size)}"></div><div><label>Color</label><input id="pk" type="color" value="${f.color}"></div></div>
+  <label class="chk"><input type="checkbox" id="pfit" ${f.fit?'checked':''}> Shrink to fit</label>
+  ${f.fit?`<p class="h">${S.fitSize[f.id]?'Shrunk to '+(Math.round(S.fitSize[f.id]*10)/10)+' pt on this record.':'Fits at full size on this record.'} Text stays on one line and only gets smaller if it is too wide.</p>`:''}
+  <label>Style</label>
+  <div class="row"><button id="pb" class="${f.b?'on':''}"><b>B</b></button><button id="pi" class="${f.i?'on':''}"><i>I</i></button>
+  ${['left','center','right'].map(a=>`<button data-al="${a}" class="${f.al===a?'on':''}">${a[0].toUpperCase()}</button>`).join('')}</div>
+  <p class="h" style="margin-top:6px">Style buttons: Bold, Italic, then Left, Center, Right.</p>
+  <button id="pd" style="width:100%;margin-top:10px">Delete field</button>`;
+  const set=(k,v,r)=>{f[k]=v;r?render():(render(),0)};
+  $('pc').onchange=e=>{f.col=e.target.value;render()};
+  if($('pt'))$('pt').oninput=e=>{f.text=e.target.value;layerOnly()};
+  $('pf').onchange=e=>set('font',e.target.value);
+  $('ps').oninput=e=>{f.size=+e.target.value||10;layerOnly()};
+  $('pfit').onchange=e=>{f.fit=e.target.checked;render()};
+  $('pk').oninput=e=>{f.color=e.target.value;layerOnly()};
+  $('pb').onclick=()=>set('b',!f.b);$('pi').onclick=()=>set('i',!f.i);
+  p.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>set('al',b.dataset.al));
+  $('pd').onclick=del;
+  p.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{S.idx=+b.dataset.go;render()});
+}
+// Find the shortest and longest filled-in cell of a column (blank cells are skipped).
+function lenInfo(col){
+  let lo=-1,hi=-1,blank=0;
+  S.rows.forEach((r,i)=>{const n=String(r[col]??'').trim().length;
+    if(!n){blank++;return}
+    if(lo<0||n<String(S.rows[lo][col]).trim().length)lo=i;
+    if(hi<0||n>String(S.rows[hi][col]).trim().length)hi=i});
+  if(lo<0)return '<p class="h" style="margin-top:6px">This column is empty.</p>';
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const line=(name,i)=>{const t=String(S.rows[i][col]).trim();
+    return `<button data-go="${i}" class="len" title="Show this record">${name}: <b>${t.length}</b> characters, record ${i+1}<br><span>${esc(t)}</span></button>`};
+  return `<label>Length in this column</label>${line('Shortest',lo)}${line('Longest',hi)}`+
+    (blank?`<p class="h" style="margin-top:4px">${blank} blank cell${blank>1?'s':''} not counted.</p>`:'');
+}
+function layerOnly(){ // update canvas text without rebuilding the open panel
+  const keep=document.activeElement&&document.activeElement.id,pos=document.activeElement&&document.activeElement.selectionStart;
+  const pr=$('props').innerHTML;layer.innerHTML='';const saved=$('props');
+  const f=cur();render();const el=keep&&$(keep);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}
+}
+function del(){if(S.sel){S.fields=S.fields.filter(f=>f.id!==S.sel);S.sel=null;render()}}
+
+/* ===== PDF check: reads colours, transparency and page sizes from the PDF, all inside the browser ===== */
+async function pfUpdate(){
+  const box=$('pf');box.hidden=!S.lib;if(!S.lib)return;
+  const n=S.pg,lib=S.lib;
+  $('pfSum').textContent='PDF check: reading page '+n+'…';
+  let r=S.pfCache[n];
+  if(!r){
+    try{const doc=await lib;r=doc.isEncrypted?{err:'This PDF is password-protected or encrypted, so it can’t be checked.'}:pfCheck(doc,n-1)}
+    catch(e){r={err:'Could not check this PDF: '+e.message}}
+    if(lib!==S.lib)return;S.pfCache[n]=r;
+  }
+  if(n!==S.pg)return;
+  pfShow(r);
+}
+function pfShow(r){
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  if(r.err){$('pfSum').textContent='PDF check: not available';$('pfBody').innerHTML='<div>'+esc(r.err)+'</div>';return}
+  const warn=[];
+  if(r.rgb.size)warn.push('RGB');if(r.spots.size)warn.push('spot colour');if(r.trans.size)warn.push('transparency');if(!r.boxes.trim.set)warn.push('no trim box');
+  $('pfSum').innerHTML=(S.pages>1?'Page '+S.pg+' check: ':'PDF check: ')+(warn.length?'<span class="warn">'+warn.length+' thing'+(warn.length>1?'s':'')+' to look at</span>':'looks OK');
+  // Colours
+  const cm=[...r.cmyk.entries()].sort((a,b)=>b[1]-a[1]);
+  const sw=([c,m,y,k])=>`rgb(${[c,m,y].map(v=>Math.round(255*(1-v/100)*(1-k/100))).join(',')})`;
+  let col='<h3>Colours</h3><ul>';
+  if(r.rgb.size)col+='<li class="w">RGB found: '+esc([...r.rgb].join(', '))+'</li>';
+  if(r.spots.size)col+='<li class="w">Spot colours: '+esc([...r.spots].join(', '))+'</li>';
+  if(r.cmykOther.size)col+='<li>Other CMYK: '+esc([...r.cmykOther].join(', '))+'</li>';
+  if(r.gray)col+='<li>Grayscale is used (fine for black-only items)</li>';
+  if(cm.length){col+='<li style="margin-top:4px">CMYK values used ('+cm.length+'):</li>';
+    cm.slice(0,60).forEach(([key,count])=>{const v=key.match(/[\d.]+/g).map(Number);col+=`<li><span class="sw" style="background:${sw(v)}"></span>${key}</li>`});
+    if(cm.length>60)col+='<li>…and '+(cm.length-60)+' more</li>'}
+  if(!cm.length&&!r.rgb.size&&!r.spots.size&&!r.cmykOther.size&&!r.gray)col+='<li>No colours found on this page.</li>';
+  if(r.skipped)col+='<li style="color:var(--mute)">'+r.skipped+' part'+(r.skipped>1?'s':'')+' of this page could not be read.</li>';
+  col+='</ul>';
+  // Transparency
+  let tr='<h3>Transparency</h3><ul>'+(r.trans.size?[...r.trans].map(t=>'<li class="w">'+esc(t)+'</li>').join(''):'<li>None found</li>')+'</ul>';
+  // Page boxes
+  const inch=v=>(Math.round(v/72*1000)/1000)+'';
+  const sz=b=>inch(b.width)+' × '+inch(b.height)+' in';
+  const B=r.boxes;
+  let bx='<h3>Page sizes</h3><table>';
+  [['Media box','media'],['Crop box','crop'],['Bleed box','bleed'],['Trim box','trim'],['Art box','art']].forEach(([label,k])=>{
+    const b=B[k];bx+=`<tr><td>${label}</td><td>${b.set?sz(b):(k==='trim'?'<span class="w">not set</span>':'<span style="color:var(--mute)">not set</span>')}</td></tr>`});
+  bx+='</table>';
+  const t=B.trim,o=B.bleed.set?B.bleed:B.media;
+  if(t.set){const sides=[t.x-o.x,o.x+o.width-(t.x+t.width),o.y+o.height-(t.y+t.height),t.y-o.y].map(inch);
+    bx+='<div style="margin-top:6px">Bleed beyond trim'+(B.bleed.set?'':' (to media box)')+': '+(sides.every(v=>v===sides[0])?sides[0]+' in each side':'left '+sides[0]+', right '+sides[1]+', top '+sides[2]+', bottom '+sides[3]+' in')+'</div>'}
+  if(r.rotate)bx+='<div>Page is rotated '+r.rotate+'°</div>';
+  $('pfBody').innerHTML='<div>'+col+'</div><div>'+tr+'</div><div>'+bx+'</div>';
+}
+$('pfTab').onclick=()=>{const b=$('pfBody'),open=b.hidden;b.hidden=!open;$('pfTab').setAttribute('aria-expanded',open);$('pfArrow').textContent=open?'▼':'▲'};
+
+function pfCheck(doc,pageIndex){
+  const {PDFName,PDFDict,PDFArray,PDFNumber,PDFStream,PDFRawStream,decodePDFRawStream}=PDFLib;
+  const page=doc.getPage(pageIndex),ctx=doc.context;
+  const L=x=>x===undefined?undefined:ctx.lookup(x);
+  const N=k=>PDFName.of(k);
+  const get=(d,k)=>{if(d instanceof PDFStream)d=d.dict;return d instanceof PDFDict?L(d.get(N(k))):undefined};
+  const nm=x=>x instanceof PDFName?x.decodeText():null;
+  const num=x=>x instanceof PDFNumber?x.asNumber():null;
+  const r={cmyk:new Map(),cmykOther:new Set(),rgb:new Set(),spots:new Set(),gray:false,trans:new Set(),skipped:0};
+  const round=v=>Math.round(v*1000)/10;
+  const addCMYK=v=>{const k='C'+round(v[0])+' M'+round(v[1])+' Y'+round(v[2])+' K'+round(v[3]);r.cmyk.set(k,(r.cmyk.get(k)||0)+1)};
+
+  // What kind of colour space is this? Returns {kind:'cmyk'|'rgb'|'gray'|'spot'|'pattern'|'other', ...}
+  function space(cs,res,depth=0){
+    cs=L(cs);if(depth>5||!cs)return{kind:'other'};
+    const n=nm(cs);
+    if(n){
+      if(n==='DeviceCMYK'||n==='CMYK')return{kind:'cmyk'};
+      if(n==='DeviceRGB'||n==='RGB')return{kind:'rgb',label:'RGB colour'};
+      if(n==='DeviceGray'||n==='G')return{kind:'gray'};
+      if(n==='Pattern')return{kind:'pattern'};
+      const named=get(get(res,'ColorSpace'),n);
+      return named?space(named,res,depth+1):{kind:'other'};
+    }
+    if(cs instanceof PDFArray){
+      const fam=nm(L(cs.get(0)));
+      if(fam==='ICCBased'){const c=num(get(L(cs.get(1)),'N'));return c===4?{kind:'cmyk'}:c===3?{kind:'rgb',label:'RGB colour (ICC profile)'}:{kind:'gray'}}
+      if(fam==='CalRGB')return{kind:'rgb',label:'RGB colour (CalRGB)'};
+      if(fam==='Lab')return{kind:'rgb',label:'Lab colour',short:'Lab'};
+      if(fam==='CalGray')return{kind:'gray'};
+      if(fam==='Separation'){const s=nm(L(cs.get(1)));return{kind:'spot',names:[s]}}
+      if(fam==='DeviceN'){const a=L(cs.get(1));const names=a instanceof PDFArray?a.asArray().map(x=>nm(L(x))):[];return{kind:'spot',names}}
+      if(fam==='Indexed'||fam==='I')return space(cs.get(1),res,depth+1);
+      if(fam==='Pattern')return{kind:'pattern'};
+    }
+    return{kind:'other'};
+  }
+  // Note a colour space being used (without specific values).
+  function note(sp,what){
+    if(sp.kind==='rgb')r.rgb.add(what?what.replace('%',sp.short||'RGB'):sp.label);
+    else if(sp.kind==='gray')r.gray=true;
+    else if(sp.kind==='spot')sp.names.forEach(s=>{
+      if(s==='None')return;
+      if(s==='All')r.spots.add('Registration (All)');
+      else if(['Cyan','Magenta','Yellow','Black'].includes(s))r.cmykOther.add(s+' (as separate ink)');
+      else r.spots.add(s)});
+    else if(sp.kind==='cmyk'&&what)r.cmykOther.add(what.replace('%','CMYK'));
+  }
+  function gstate(gs){
+    if(!gs)return;
+    const ca=num(get(gs,'ca')),CA=num(get(gs,'CA'));
+    if((ca!==null&&ca<1)||(CA!==null&&CA<1))r.trans.add('Opacity below 100%');
+    const bm=get(gs,'BM'),b=nm(bm)||(bm instanceof PDFArray?nm(L(bm.get(0))):null);
+    if(b&&b!=='Normal'&&b!=='Compatible')r.trans.add('Blend mode: '+b);
+    const sm=get(gs,'SMask');if(sm&&nm(sm)!=='None')r.trans.add('Soft mask (e.g. drop shadow, feather, gradient fade)');
+  }
+  function shading(sh,res){if(sh)note(space(get(sh,'ColorSpace'),res),'% gradient')}
+  const seen=new Set();
+  function xobject(ref,res){
+    const x=L(ref);if(!(x instanceof PDFStream)||seen.has(x))return;seen.add(x);
+    const st=nm(get(x,'Subtype'));
+    if(st==='Image'){
+      if(get(x,'ImageMask')?.asBoolean?.())return;
+      const cs=get(x,'ColorSpace');if(cs)note(space(cs,res),'% image');
+      if(get(x,'SMask')||(num(get(x,'SMaskInData'))||0)>0)r.trans.add('Image with transparent areas');
+    }else if(st==='Form')content(x,get(x,'Resources')||res);
+  }
+  function pattern(name,res){
+    const pt=get(get(res,'Pattern'),name);if(!pt||seen.has(pt))return;seen.add(pt);
+    if(num(get(pt,'PatternType'))===2){shading(get(pt,'Shading'),res);gstate(get(pt,'ExtGState'))}
+    else if(pt instanceof PDFStream)content(pt,get(pt,'Resources')||res);
+  }
+  function bytes(st){
+    try{const b=st instanceof PDFRawStream?decodePDFRawStream(st).decode():st.getContents();
+      let out='';for(let i=0;i<b.length;i+=8192)out+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return out}
+    catch(e){r.skipped++;return ''}
+  }
+  // Read the drawing instructions of a page or object and note every colour and transparency setting.
+  function content(streams,res){
+    const list=streams instanceof PDFArray?streams.asArray().map(L):[streams];
+    run(list.filter(x=>x instanceof PDFStream).map(bytes).join('\n'),res);
+  }
+  function run(s,res){
+    let st=[],g={f:{kind:'gray'},s:{kind:'gray'}};const stack=[];
+    const isWS=c=>c===' '||c==='\n'||c==='\r'||c==='\t'||c==='\f'||c==='\0';
+    const isDel=c=>'()<>[]{}/%'.includes(c);
+    let i=0;const n=s.length;
+    while(i<n){
+      const c=s[i];
+      if(isWS(c)){i++;continue}
+      if(c==='%'){while(i<n&&s[i]!=='\n'&&s[i]!=='\r')i++;continue}
+      if(c==='('){let d=1;i++;while(i<n&&d){const h=s[i];if(h==='\\')i+=2;else{if(h==='(')d++;else if(h===')')d--;i++}}st.push({t:'s'});continue}
+      if(c==='<'){if(s[i+1]==='<'){i+=2;continue}const j=s.indexOf('>',i);i=j<0?n:j+1;st.push({t:'s'});continue}
+      if(c==='>'||c==='['||c===']'||c==='{'||c==='}'){i++;continue}
+      if(c==='/'){let j=i+1;while(j<n&&!isWS(s[j])&&!isDel(s[j]))j++;st.push({t:'n',v:s.slice(i+1,j).replace(/#([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16)))});i=j;continue}
+      let j=i;while(j<n&&!isWS(s[j])&&!isDel(s[j]))j++;if(j===i)j++;
+      const w=s.slice(i,j);i=j;
+      if(/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)){st.push({t:'#',v:+w});continue}
+      const nums=st.filter(o=>o.t==='#').map(o=>o.v),last=st.length?st[st.length-1]:null,lastName=last&&last.t==='n'?last.v:null;
+      const setVals=sp=>{if(sp.kind==='cmyk'&&nums.length>=4)addCMYK(nums.slice(-4));else if(sp.kind==='pattern'&&lastName)pattern(lastName,res);else note(sp)};
+      switch(w){
+        case 'q':stack.push({...g});break;
+        case 'Q':g=stack.pop()||g;break;
+        case 'k':case 'K':if(nums.length>=4)addCMYK(nums.slice(-4));g[w==='k'?'f':'s']={kind:'cmyk'};break;
+        case 'rg':case 'RG':r.rgb.add('RGB colour');g[w==='rg'?'f':'s']={kind:'rgb'};break;
+        case 'g':case 'G':r.gray=true;g[w==='g'?'f':'s']={kind:'gray'};break;
+        case 'cs':case 'CS':if(lastName)g[w==='cs'?'f':'s']=space(PDFName.of(lastName),res);break;
+        case 'sc':case 'scn':setVals(g.f);break;
+        case 'SC':case 'SCN':setVals(g.s);break;
+        case 'gs':if(lastName)gstate(get(get(res,'ExtGState'),lastName));break;
+        case 'Do':if(lastName)xobject(get(res,'XObject')?.get?.(N(lastName)),res);break;
+        case 'sh':if(lastName)shading(get(get(res,'Shading'),lastName),res);break;
+        case 'ID':{ // inline image: find its colour space, then skip its raw data
+          const k=st.findIndex(o=>o.t==='n'&&(o.v==='CS'||o.v==='ColorSpace'));
+          if(k>=0){const v=st.slice(k+1).find(o=>o.t==='n'&&o.v!=='I'&&o.v!=='Indexed');if(v)note(space(PDFName.of(v.v),res),'% image')}
+          const m=/\sEI(?=\s|$)/g;m.lastIndex=i;const f=m.exec(s);i=f?f.index+3:n;break}
+      }
+      st=[];
+    }
+  }
+  const res=page.node.Resources();
+  const contents=page.node.Contents();if(contents)content(contents,res);
+  // Page boxes (sizes are stored in points: 72 points = 1 inch)
+  const has=k=>!!page.node.get(N(k));
+  r.boxes={media:{...page.getMediaBox(),set:true},crop:{...page.getCropBox(),set:!!page.node.getInheritableAttribute(N('CropBox'))},bleed:{...page.getBleedBox(),set:has('BleedBox')},trim:{...page.getTrimBox(),set:has('TrimBox')},art:{...page.getArtBox(),set:has('ArtBox')}};
+  r.rotate=page.getRotation().angle%360;
+  return r;
+}
+
+/* ===== Numbering: makes a list of numbers (one per record) instead of loading a spreadsheet ===== */
+// Check digit, worked out from the plain number.
+function checkDigit(n,method){
+  const d=[...String(n)].reverse().map(Number);
+  if(method==='mod7')return String(n%7);
+  if(method==='mod9')return String(n%9);
+  if(method==='mod10'){ // Luhn: double every second digit from the right
+    const sum=d.reduce((t,v,i)=>{if(i%2===0){v*=2;if(v>9)v-=9}return t+v},0);return String((10-sum%10)%10)}
+  if(method==='mod11'){ // weights 2,3,4,5,6,7 from the right; a result of 10 is shown as X
+    const sum=d.reduce((t,v,i)=>t+v*(2+i%6),0),r=(11-sum%11)%11;return r===10?'X':String(r)}
+  return '';
+}
+function numText(n,o){return o.pre+String(n).padStart(o.dig,'0')+checkDigit(n,o.chk)+o.suf}
+function applyNumbering(){
+  const info=$('numInfo'),int=id=>Math.floor(Number($(id).value));
+  const o={start:int('nStart'),end:int('nEnd'),step:int('nStep'),back:$('nBack').checked,dig:Math.max(0,Math.min(20,int('nDig')||0)),chk:$('nChk').value,pre:$('nPre').value,suf:$('nSuf').value};
+  const stop=msg=>{info.innerHTML='<span style="color:var(--acc)">'+msg+'</span>'};
+  if($('nStart').value===''||$('nEnd').value===''||o.start<0||o.end<0)return stop('Enter a Start and End number (0 or more).');
+  if(o.end<o.start)return stop('End must be the same as or bigger than Start. To go high to low, tick "Count backwards".');
+  if(!(o.step>=1))return stop('"Count by" must be 1 or more.');
+  const count=Math.floor((o.end-o.start)/o.step)+1;
+  if(count>200000)return stop('That makes '+count.toLocaleString()+' numbers. The limit is 200,000 for now.');
+  const nums=[];for(let k=0;k<count;k++)nums.push(o.start+k*o.step);
+  if(o.back)nums.reverse();
+  const first=S.src!=='num';
+  S.rows=nums.map(n=>({Number:numText(n,o)}));S.cols=['Number'];S.src='num';
+  S.idx=first?0:Math.min(S.idx,S.rows.length-1);
+  const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  info.innerHTML=count.toLocaleString()+' number'+(count>1?'s':'')+': <b>'+esc(S.rows[0].Number)+'</b> to <b>'+esc(S.rows[count-1].Number)+'</b>';
+  $('fieldsSec').hidden=false;render();
+}
+function numOn(){
+  $('numBtn').hidden=true;$('numForm').hidden=false;
+  if(S.src==='sheet'){$('dataInfo').textContent='Not used while numbering is on.';$('dataIn').value=''}
+  applyNumbering();
+}
+function numOff(clear=true){
+  $('numBtn').hidden=false;$('numForm').hidden=true;
+  if(S.src==='num'&&clear){S.rows=[];S.cols=[];S.idx=0;S.src=null;$('fieldsSec').hidden=true;render()}
+}
+$('numBtn').onclick=numOn;$('numOff').onclick=()=>numOff();
+['nStart','nEnd','nStep','nBack','nDig','nChk','nPre','nSuf'].forEach(id=>$(id).addEventListener(/nBack|nChk/.test(id)?'change':'input',applyNumbering));
+
+$('artIn').onchange=e=>e.target.files[0]&&loadArt(e.target.files[0]).catch(err=>$('artInfo').textContent='Could not read that file: '+err.message);
+$('dataIn').onchange=e=>e.target.files[0]&&loadData(e.target.files[0]).catch(err=>$('dataInfo').textContent='Could not read that file: '+err.message);
+$('add').onclick=()=>{if(!S.w){$('artInfo').textContent='Load artwork first, then add fields.';return}addField({})};
+$('prev').onclick=()=>{if(S.rows.length){S.idx=(S.idx-1+S.rows.length)%S.rows.length;render()}};
+$('next').onclick=()=>{if(S.rows.length){S.idx=(S.idx+1)%S.rows.length;render()}};
+$('pgPrev').onclick=()=>{if(S.pg>1)showPage(S.pg-1)};
+$('pgNext').onclick=()=>{if(S.pg<S.pages)showPage(S.pg+1)};
+$('zi').onclick=()=>zoom(1.2);$('zo').onclick=()=>zoom(1/1.2);$('fit').onclick=fit;
+layer.onpointerdown=e=>{if(e.target===layer){S.sel=null;render()}};
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
+  if(e.key==='Delete'||e.key==='Backspace')del();
+  if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();
+});
+addEventListener('resize',()=>S.w&&fit());
+document.fonts&&document.fonts.addEventListener('loadingdone',()=>S.fields.some(f=>f.fit)&&layerOnly()); // re-measure once web fonts arrive
+render();
+</script>
+</body>
+</html>
