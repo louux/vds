@@ -392,7 +392,7 @@ function render(){
     if(f.fit)fitText(d,f);
   });
   $('rec').textContent=S.rows.length?'Record '+(S.idx+1)+' of '+S.rows.length:'No records';
-  steps();list();props();
+  steps();list();if(!S.keepPanel)props();
 }
 function list(){
   const ul=$('list');ul.innerHTML='';
@@ -469,10 +469,8 @@ function lenInfo(col){
   return `<label>Length in this column</label>${line('Shortest',lo)}${line('Longest',hi)}`+
     (blank?`<p class="h" style="margin-top:4px">${blank} blank cell${blank>1?'s':''} not counted.</p>`:'');
 }
-function layerOnly(){ // update canvas text without rebuilding the open panel
-  const keep=document.activeElement&&document.activeElement.id,pos=document.activeElement&&document.activeElement.selectionStart;
-  const pr=$('props').innerHTML;layer.innerHTML='';const saved=$('props');
-  const f=cur();render();const el=keep&&$(keep);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}
+function layerOnly(){ // while typing: redraw the artwork but leave the settings panel alone, so the cursor stays where it is
+  S.keepPanel=true;try{render()}finally{S.keepPanel=false}
 }
 function del(){if(S.sel){S.fields=S.fields.filter(f=>f.id!==S.sel);S.sel=null;render()}}
 
