@@ -154,20 +154,23 @@ aside.r{width:270px;border-left:1px solid var(--line);gap:0}
       <input id="dataIn" type="file" accept=".xlsx,.xls,.csv,.tsv,.ods">
       <input id="fontIn" type="file" accept=".ttf,.otf,.woff" multiple>
       <div class="ok" id="dataInfo"></div>
-      <div class="acts" id="sheetActs" hidden><label class="link" for="dataIn">Change spreadsheet</label> · <button class="link" id="sheetOff">Remove</button></div>
-      <div class="acts"><button class="link" id="numBtn2" hidden>+ Add numbering</button><label class="link" for="dataIn" id="addSheet" hidden>+ Add a spreadsheet</label></div>
+      <div class="acts" id="sheetActs" hidden><label class="link" for="dataIn">Change spreadsheet</label> · <button class="link" id="numBtn2">Use numbering instead</button></div>
       <div id="numForm" hidden>
-        <div class="sub">Numbering</div>
+        <div class="sub" id="seq1Title">Numbering</div>
+        <div id="seq1">
         <div class="row"><div><label for="nStart">Start</label><input id="nStart" type="number" min="0" value="1"></div><div><label for="nEnd">End</label><input id="nEnd" type="number" min="0" value="100"></div></div>
-        <div class="row"><div><label for="nStep">Count by</label><input id="nStep" type="number" min="1" value="1"></div><div><label for="nDig" title="Pads with zeros: 4 turns 1 into 0001. Use 0 for no zeros.">Digits (zeros)</label><input id="nDig" type="number" min="0" max="20" value="4" title="Pads with zeros: 4 turns 1 into 0001. Use 0 for no zeros."></div></div>
-        <div class="ok" id="numInfo"></div>
+        <div class="row"><div><label for="nStep">Count by</label><input id="nStep" type="number" min="1" value="1"></div><div><label for="nDig" title="Pads with zeros: 3 turns 1 into 001. Use 0 for no zeros.">Digits (zeros)</label><input id="nDig" type="number" min="0" max="20" value="3" title="Pads with zeros: 3 turns 1 into 001. Use 0 for no zeros."></div></div>
+        <div class="ok" id="nInfo"></div>
         <details>
           <summary>More numbering options</summary>
           <label class="chk"><input type="checkbox" id="nBack"> Count backwards (high to low)</label>
           <div class="row"><div><label for="nPre">Text before</label><input id="nPre" type="text" placeholder="No. "></div><div><label for="nSuf">Text after</label><input id="nSuf" type="text"></div></div>
           <label for="nChk">Check digit (added right after the number)</label><select id="nChk"><option value="">None</option><option value="mod7">MOD 7</option><option value="mod9">MOD 9</option><option value="mod10">MOD 10 (Luhn)</option><option value="mod11">MOD 11</option></select>
         </details>
-        <div class="acts" style="margin-top:8px"><button class="link" id="numOff">Remove numbering</button></div>
+        </div>
+        <div id="seq2box" hidden><div class="sub">Number 2 <button class="link" id="num2Off" style="float:right;font-weight:400">Remove</button></div><div id="seq2"></div></div>
+        <div class="acts" style="margin-top:10px"><button class="link" id="num2On">+ Add a second number</button></div>
+        <div class="acts" style="margin-top:8px"><label class="link" for="dataIn">Use a spreadsheet instead</label> · <button class="link" id="numOff">Remove numbering</button></div>
       </div>
     </div>
   </section>
@@ -322,18 +325,18 @@ async function loadData(file){
     wb=XLSX.read(text.replace(/^﻿/,''),{type:'string'});
   }else wb=XLSX.read(buf,{type:'array'});
   const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
+  if(S.numOpen&&!dropLinked('Use this spreadsheet instead of numbering?','numbers'))return;
   S.sheet={name:file.name,rows,cols:rows.length?Object.keys(rows[0]):[]};S.idx=0;
   $('dataInfo').textContent=file.name+': '+rows.length+' rows, '+S.sheet.cols.length+' columns';
-  if(S.numOpen)applyNumbering();else rebuild();
+  numReset();rebuild(); // a job uses a spreadsheet or numbering, not both
 }
-// The records: spreadsheet rows, numbers, or both side by side (row 1 gets the first number, and so on).
+// The records: one per spreadsheet row, or one per number (with "Number 2" next to it when there's a second sequence).
 function rebuild(){
-  const sh=S.sheet,nums=S.nums,nc=sh&&sh.cols.includes('Number')?'Number (auto)':'Number';
-  if(sh&&nums){S.rows=sh.rows.map((r,i)=>({...r,[nc]:nums[i]??''}));S.cols=[...sh.cols,nc]}
-  else if(sh){S.rows=sh.rows;S.cols=sh.cols}
-  else if(nums){S.rows=nums.map(n=>({[nc]:n}));S.cols=[nc]}
+  const sh=S.sheet,nums=S.nums,n2=S.num2&&S.nums2;
+  if(sh){S.rows=sh.rows;S.cols=sh.cols}
+  else if(nums){S.rows=nums.map((n,i)=>n2?{'Number':n,'Number 2':n2[i]??''}:{'Number':n});S.cols=n2?['Number','Number 2']:['Number']}
   else{S.rows=[];S.cols=[]}
-  S.src=sh&&nums?'both':sh?'sheet':nums?'num':null;
+  S.src=sh?'sheet':nums?'num':null;
   S.idx=Math.max(0,Math.min(S.idx,S.rows.length-1));
   render();
 }
@@ -406,7 +409,7 @@ function props(){
   const loaded=!!FONT_FILES[f.font],msg=S.fontMsg?`<p class="h">${S.fontMsg}</p>`:'';
   const ALIGN={left:'M2 3h12M2 7h8M2 11h11',center:'M2 3h12M4 7h8M3 11h10',right:'M2 3h12M6 7h8M3 11h11'};
   p.innerHTML=`<div class="ph"><h2>Text field</h2><button id="pclose" class="ghost" aria-label="Close field settings" title="Close (Esc)">×</button></div>
-  <label for="pc">Shows</label><select id="pc"><option value="">Text you type</option><optgroup label="${S.src==='num'?'Numbering':S.src==='both'?'Spreadsheet and numbering':'Spreadsheet column'}">${S.cols.map(c=>`<option value="${esc(c)}" ${c===f.col?'selected':''}>${esc(c)}</option>`).join('')}</optgroup></select>
+  <label for="pc">Shows</label><select id="pc"><option value="">Text you type</option><optgroup label="${S.src==='num'?'Numbering':'Spreadsheet column'}">${S.cols.map(c=>`<option value="${esc(c)}" ${c===f.col?'selected':''}>${esc(c)}</option>`).join('')}</optgroup></select>
   ${f.col?'':`<label for="pt">Text</label><textarea id="pt" rows="3">${esc(f.text)}</textarea>`}
   <label for="pfont">Font</label><select id="pfont">${FONTS.map(x=>`<option value="${esc(x)}" ${x===f.font?'selected':''}>${esc(x)}</option>`).join('')}${loaded?'':`<option value="${esc(f.font)}" selected>${esc(f.font)} (not loaded)</option>`}</select>
   ${loaded?'':`<p class="h warn">This font comes from your own file, which isn't loaded. Load it to see and export it.</p><label class="btn big" for="fontIn">Load font file</label>${msg}`}
@@ -447,9 +450,9 @@ function steps(){
   $('dataPick').hidden=!!(S.sheet||S.numOpen);
   $('sheetActs').hidden=!S.sheet;
   $('dataInfo').hidden=!$('dataInfo').textContent;
-  $('numBtn2').hidden=!S.sheet||!!S.numOpen;
-  $('addSheet').hidden=!S.numOpen||!!S.sheet;
   $('numForm').hidden=!S.numOpen;
+  $('seq2box').hidden=!S.num2;$('num2On').hidden=!!S.num2;
+  $('seq1Title').textContent=S.num2?'Number':'Numbering';
   $('bar').hidden=!art;$('recBar').hidden=!S.rows.length;
 }
 // Find the shortest and longest filled-in cell of a column (blank cells are skipped).
@@ -667,37 +670,61 @@ function checkDigit(n,method){
   return '';
 }
 function numText(n,o){return o.pre+String(n).padStart(o.dig,'0')+checkDigit(n,o.chk)+o.suf}
-function applyNumbering(){
-  const info=$('numInfo'),int=id=>Math.floor(Number($(id).value));
-  const o={start:int('nStart'),end:int('nEnd'),step:int('nStep'),back:$('nBack').checked,dig:Math.max(0,Math.min(20,int('nDig')||0)),chk:$('nChk').value,pre:$('nPre').value,suf:$('nSuf').value};
-  const stop=msg=>{info.innerHTML='<span class="warn">'+msg+'</span>'};
-  if($('nStart').value===''||$('nEnd').value===''||o.start<0||o.end<0)return stop('Enter a Start and End number (0 or more).');
-  if(o.end<o.start)return stop('End must be the same as or bigger than Start. To go high to low, tick "Count backwards".');
-  if(!(o.step>=1))return stop('"Count by" must be 1 or more.');
+// Read one number sequence from its boxes. k is '' for the first sequence and '2' for the second.
+function seqNums(k){
+  const v=id=>$('n'+k+id),int=id=>Math.floor(Number(v(id).value));
+  const o={start:int('Start'),end:int('End'),step:int('Step'),back:v('Back').checked,dig:Math.max(0,Math.min(20,int('Dig')||0)),chk:v('Chk').value,pre:v('Pre').value,suf:v('Suf').value};
+  if(v('Start').value===''||v('End').value===''||o.start<0||o.end<0)return{err:'Enter a Start and End number (0 or more).'};
+  if(o.end<o.start)return{err:'End must be the same as or bigger than Start. To go high to low, tick "Count backwards".'};
+  if(!(o.step>=1))return{err:'"Count by" must be 1 or more.'};
   const count=Math.floor((o.end-o.start)/o.step)+1;
-  if(count>200000)return stop('That makes '+count.toLocaleString()+' numbers. The limit is 200,000 for now.');
-  const nums=[];for(let k=0;k<count;k++)nums.push(o.start+k*o.step);
+  if(count>200000)return{err:'That makes '+count.toLocaleString()+' numbers. The limit is 200,000 for now.'};
+  const nums=[];for(let i=0;i<count;i++)nums.push(o.start+i*o.step);
   if(o.back)nums.reverse();
-  S.nums=nums.map(n=>numText(n,o));
+  return{nums:nums.map(n=>numText(n,o))};
+}
+function applyNumbering(){
   const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  let msg=count.toLocaleString()+' number'+(count>1?'s':'')+': <b>'+esc(S.nums[0])+'</b> to <b>'+esc(S.nums[count-1])+'</b>';
-  const rows=S.sheet&&S.sheet.rows.length;
-  if(rows&&count<rows)msg+='<br><span class="warn">The spreadsheet has '+rows.toLocaleString()+' rows, so the last '+(rows-count).toLocaleString()+' get no number. Raise End to fix it.</span>';
-  else if(rows&&count>rows)msg+='<br>The spreadsheet has '+rows.toLocaleString()+' rows, so only the first '+rows.toLocaleString()+' numbers are used.';
-  info.innerHTML=msg;
+  const sum=n=>n.length.toLocaleString()+' number'+(n.length>1?'s':'')+': <b>'+esc(n[0])+'</b> to <b>'+esc(n[n.length-1])+'</b>';
+  const warn=m=>'<span class="warn">'+m+'</span>';
+  const a=seqNums('');
+  if(a.err){$('nInfo').innerHTML=warn(a.err);return}
+  S.nums=a.nums;$('nInfo').innerHTML=sum(a.nums);
+  if(S.num2){
+    if(S.n2Auto){const st=Math.max(0,Math.floor(+$('n2Start').value)||0),by=Math.max(1,Math.floor(+$('n2Step').value)||1);$('n2End').value=st+(a.nums.length-1)*by} // one Number 2 per record, until End is typed by hand
+    const b=seqNums('2');
+    if(b.err)$('n2Info').innerHTML=warn(b.err);
+    else{S.nums2=b.nums;const c=a.nums.length,d=b.nums.length;
+      $('n2Info').innerHTML=sum(b.nums)+(d<c?'<br>'+warn('That is '+(c-d).toLocaleString()+' fewer than the first number, so the last records get no Number 2. Raise End to fix it.'):d>c?'<br>Only the first '+c.toLocaleString()+' are used (one per record).':'')}
+  }
   rebuild();
 }
+// Switching between spreadsheet and numbering: the text fields linked to the old data are deleted (after asking).
+function dropLinked(question,what){
+  const linked=S.fields.filter(f=>f.col);if(!linked.length)return true;
+  if(!confirm(question+'\n\n'+linked.length+' text field'+(linked.length>1?'s':'')+' showing '+what+' will be deleted. Fields with text you typed stay.'))return false;
+  S.fields=S.fields.filter(f=>!f.col);S.sel=null;return true;
+}
+// Numbering starts from the usual settings each time it's chosen. k is '' for the first number and '2' for the second.
+function numDefaults(k){
+  const v=id=>$('n'+k+id);
+  v('Start').value=1;v('End').value=100;v('Step').value=1;v('Dig').value=3;v('Back').checked=false;v('Pre').value='';v('Suf').value='';v('Chk').value='';
+}
 function numOn(){
-  S.numOpen=true;
-  if(S.sheet&&S.sheet.rows.length){ // with a spreadsheet: one number per row to start with
-    const st=Math.max(0,Math.floor(+$('nStart').value)||0),by=Math.max(1,Math.floor(+$('nStep').value)||1);
-    $('nEnd').value=st+(S.sheet.rows.length-1)*by}
+  if(S.sheet&&!dropLinked('Use numbering instead of the spreadsheet?','spreadsheet columns'))return;
+  numDefaults('');S.numOpen=true;S.sheet=null;$('dataInfo').textContent='';$('dataIn').value='';
   applyNumbering();steps();
 }
-function numOff(){S.numOpen=false;S.nums=null;$('numInfo').textContent='';rebuild()}
-$('numBtn').onclick=$('numBtn2').onclick=numOn;
-$('sheetOff').onclick=()=>{S.sheet=null;$('dataInfo').textContent='';$('dataIn').value='';if(S.numOpen)applyNumbering();else rebuild()};$('numOff').onclick=()=>numOff();
-['nStart','nEnd','nStep','nBack','nDig','nChk','nPre','nSuf'].forEach(id=>$(id).addEventListener(/nBack|nChk/.test(id)?'change':'input',applyNumbering));
+function numReset(){S.numOpen=false;S.num2=false;S.nums=S.nums2=null;$('nInfo').textContent=$('n2Info').textContent=''}
+function numOff(){numReset();rebuild()}
+// The second sequence has the same boxes as the first: copy them, with "n2" ids instead of "n".
+$('seq2').innerHTML=$('seq1').innerHTML.replace(/(id|for)="n(?=[A-Z])/g,'$1="n2');
+$('num2On').onclick=()=>{ // start with one Number 2 for every record
+  numDefaults('2');S.num2=true;S.n2Auto=true;applyNumbering();steps()};
+$('n2End').addEventListener('input',()=>{S.n2Auto=false},true); // End typed by hand: stop matching it to the records
+$('num2Off').onclick=()=>{S.num2=false;S.nums2=null;$('n2Info').textContent='';applyNumbering();steps()};
+$('numBtn').onclick=$('numBtn2').onclick=numOn;$('numOff').onclick=numOff;
+['','2'].forEach(k=>['Start','End','Step','Back','Dig','Chk','Pre','Suf'].forEach(id=>$('n'+k+id).addEventListener(/Back|Chk/.test(id)?'change':'input',applyNumbering)));
 
 /* ===== Export: one PDF with every record, made inside the browser ===== */
 // The artwork is put in the PDF once and reused on every page, so it stays sharp and the file stays small.
@@ -922,14 +949,15 @@ function fromB64(t){const bin=atob(t),out=new Uint8Array(bin.length);for(let i=0
 async function saveProject(){
   const info=$('projInfo');
   if(!S.art){info.textContent='Load artwork first, then save.';return}
-  const numbering={};if(S.numOpen)for(const k in NUM_IDS){const e=$(NUM_IDS[k]);numbering[k]=e.type==='checkbox'?e.checked:e.value}
+  const seq=pre=>{const o={};for(const k in NUM_IDS){const e=$(NUM_IDS[k].replace(/^n/,pre));o[k]=e.type==='checkbox'?e.checked:e.value}return o};
+  const numbering=S.numOpen?{...seq('n'),second:S.num2?seq('n2'):null}:null;
   const project={
     format:'apvd',version:1,savedAt:new Date().toISOString(),
     artwork:{name:S.art.name,type:S.art.type,data:await toB64(S.art.bytes)},
     page:S.pg,record:S.idx,
-    source:S.sheet&&S.numOpen?'both':S.sheet?'sheet':S.numOpen?'num':null,
+    source:S.sheet?'sheet':S.numOpen?'num':null,
     spreadsheet:S.sheet?{name:S.sheet.name||'',columns:S.sheet.cols,rows:S.sheet.rows}:null,
-    numbering:S.numOpen?numbering:null,
+    numbering,
     fields:S.fields,nextFieldId:S.n
   };
   const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
@@ -953,13 +981,14 @@ async function openProject(file){
   S.fields=[];S.sel=null;
   const a=p.artwork;
   await loadArt(new File([fromB64(a.data)],a.name,{type:a.type}));
-  S.sheet=null;S.nums=null;S.numOpen=false;$('dataInfo').textContent='';$('numInfo').textContent='';$('dataIn').value='';
-  if((p.source==='sheet'||p.source==='both')&&p.spreadsheet){
+  S.sheet=null;numReset();$('dataInfo').textContent='';$('dataIn').value='';
+  const fill=(pre,o)=>{for(const k in NUM_IDS){const e=$(NUM_IDS[k].replace(/^n/,pre)),v=o[k];if(v===undefined)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}};
+  if(p.source!=='num'&&p.spreadsheet){
     const d=p.spreadsheet;S.sheet={name:d.name||'Spreadsheet',rows:d.rows||[],cols:d.columns||[]};
     $('dataInfo').textContent=S.sheet.name+': '+S.sheet.rows.length+' rows, '+S.sheet.cols.length+' columns';
-  }
-  if((p.source==='num'||p.source==='both')&&p.numbering){
-    for(const k in NUM_IDS){const e=$(NUM_IDS[k]),v=p.numbering[k];if(v===undefined)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}
+    rebuild();
+  }else if(p.numbering){
+    fill('n',p.numbering);if(p.numbering.second){fill('n2',p.numbering.second);S.num2=true;S.n2Auto=false}
     S.numOpen=true;applyNumbering();
   }else rebuild();
   S.fields=Array.isArray(p.fields)?p.fields:[];
