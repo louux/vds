@@ -69,6 +69,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 <aside class="l">
   <h1>Variable Data Studio</h1>
   <section>
+    <div class="row"><label class="btn" for="projIn" style="text-align:center">Open project</label><button id="projSave">Save project</button></div>
+    <input id="projIn" type="file" accept=".apvd">
+    <div class="ok" id="projInfo">Projects are saved as .apvd files.</div>
+  </section>
+  <section>
     <h2>Artwork</h2>
     <label class="btn" for="artIn">Load PDF or image</label>
     <input id="artIn" type="file" accept=".pdf,image/*">
@@ -123,9 +128,10 @@ const FONTS=['Archivo','Playfair Display','Bebas Neue','Oswald','Courier Prime',
 const stage=$('stage'),layer=$('layer');
 
 async function loadArt(file){
-  S.pdf=null;S.pages=1;S.pg=1;S.sel=null;S.lib=null;S.pfCache={};
+  S.pdf=null;S.pages=1;S.pg=1;S.sel=null;S.lib=null;S.pfCache={};S.art=null;
   if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){
     const buf=await file.arrayBuffer();
+    S.art={name:file.name,type:'application/pdf',bytes:new Uint8Array(buf.slice(0))}; // kept for saving the project
     S.lib=typeof PDFLib!=='undefined'?PDFLib.PDFDocument.load(buf.slice(0),{ignoreEncryption:true,updateMetadata:false}):Promise.reject(new Error('the PDF reading tool did not load (check your internet connection)'));
     S.lib.catch(()=>{}); // errors are shown in the drawer
     S.pdf=await pdfjsLib.getDocument({data:buf}).promise;
@@ -133,6 +139,7 @@ async function loadArt(file){
     $('artInfo').textContent=file.name+(S.pages>1?' ('+S.pages+' pages)':'');
     await showPage(1);
   }else{
+    S.art={name:file.name,type:file.type,bytes:new Uint8Array(await file.arrayBuffer())};
     const el=new Image();el.src=URL.createObjectURL(file);await el.decode();
     S.w=el.naturalWidth;S.h=el.naturalHeight;$('artInfo').textContent=file.name;
     putArt(el);
@@ -157,7 +164,7 @@ async function loadData(file){
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
   const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
   numOff(false);
-  S.rows=rows;S.cols=rows.length?Object.keys(rows[0]):[];S.idx=0;S.src='sheet';
+  S.rows=rows;S.cols=rows.length?Object.keys(rows[0]):[];S.idx=0;S.src='sheet';S.sheetName=file.name;
   $('dataInfo').textContent=file.name+': '+rows.length+' rows, '+S.cols.length+' columns';
   $('fieldsSec').hidden=!S.cols.length;
   render();
@@ -491,6 +498,64 @@ function numOff(clear=true){
 $('numBtn').onclick=numOn;$('numOff').onclick=()=>numOff();
 ['nStart','nEnd','nStep','nBack','nDig','nChk','nPre','nSuf'].forEach(id=>$(id).addEventListener(/nBack|nChk/.test(id)?'change':'input',applyNumbering));
 
+/* ===== Projects: save everything to one .apvd file on this computer, and open it again ===== */
+const NUM_IDS={start:'nStart',end:'nEnd',step:'nStep',back:'nBack',digits:'nDig',check:'nChk',before:'nPre',after:'nSuf'};
+const toB64=bytes=>new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(',')+1));r.onerror=()=>bad(r.error);r.readAsDataURL(new Blob([bytes]))});
+function fromB64(t){const bin=atob(t),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+async function saveProject(){
+  const info=$('projInfo');
+  if(!S.art){info.textContent='Load artwork first, then save.';return}
+  const numbering={};if(S.src==='num')for(const k in NUM_IDS){const e=$(NUM_IDS[k]);numbering[k]=e.type==='checkbox'?e.checked:e.value}
+  const project={
+    format:'apvd',version:1,savedAt:new Date().toISOString(),
+    artwork:{name:S.art.name,type:S.art.type,data:await toB64(S.art.bytes)},
+    page:S.pg,record:S.idx,
+    source:S.src||null,
+    spreadsheet:S.src==='sheet'?{name:S.sheetName||'',columns:S.cols,rows:S.rows}:null,
+    numbering:S.src==='num'?numbering:null,
+    fields:S.fields,nextFieldId:S.n
+  };
+  const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
+  const name=(S.projName||S.art.name.replace(/\.[^.]+$/,''))+'.apvd';
+  if(window.showSaveFilePicker){ // lets you choose where to save (Chrome, Edge)
+    try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Variable Data Studio project',accept:{'application/json':['.apvd']}}]});
+      const w=await h.createWritable();await w.write(blob);await w.close();S.projName=h.name.replace(/\.apvd$/i,'')}
+    catch(e){if(e.name==='AbortError')return;info.textContent='Could not save: '+e.message;return}
+  }else{ // other browsers save it to your Downloads folder
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);S.projName=name.replace(/\.apvd$/i,'')}
+  info.textContent='Saved '+S.projName+'.apvd at '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+}
+async function openProject(file){
+  const info=$('projInfo');
+  let p;try{p=JSON.parse(await file.text())}catch(e){throw new Error('this file is not a Variable Data Studio project')}
+  if(!p||p.format!=='apvd'||!p.artwork)throw new Error('this file is not a Variable Data Studio project');
+  if(p.version>1)throw new Error('this project was saved by a newer version of the app');
+  if(S.fields.length&&!confirm('Open '+file.name+'? Your current work will be replaced. Save it first if you want to keep it.'))return;
+  info.textContent='Opening '+file.name+'…';
+  S.fields=[];S.sel=null;
+  const a=p.artwork;
+  await loadArt(new File([fromB64(a.data)],a.name,{type:a.type}));
+  numOff(false);S.rows=[];S.cols=[];S.src=null;$('dataInfo').textContent='No data yet';$('dataIn').value='';
+  if(p.source==='sheet'&&p.spreadsheet){
+    const d=p.spreadsheet;S.rows=d.rows||[];S.cols=d.columns||[];S.src='sheet';S.sheetName=d.name;
+    $('dataInfo').textContent=(d.name||'Spreadsheet')+': '+S.rows.length+' rows, '+S.cols.length+' columns';
+  }else if(p.source==='num'&&p.numbering){
+    for(const k in NUM_IDS){const e=$(NUM_IDS[k]),v=p.numbering[k];if(v===undefined)continue;if(e.type==='checkbox')e.checked=!!v;else e.value=v}
+    numOn();
+  }
+  $('fieldsSec').hidden=!S.cols.length;
+  S.fields=Array.isArray(p.fields)?p.fields:[];
+  S.n=Math.max(p.nextFieldId||0,...S.fields.map(f=>f.id||0));
+  S.idx=Math.max(0,Math.min(p.record||0,S.rows.length-1));
+  if(p.page>1&&p.page<=S.pages)await showPage(p.page);
+  render();
+  S.projName=file.name.replace(/\.apvd$/i,'');
+  info.textContent='Opened '+file.name;
+}
+$('projSave').onclick=()=>saveProject();
+$('projIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f).catch(err=>$('projInfo').textContent='Could not open that file: '+err.message)};
+
 $('artIn').onchange=e=>e.target.files[0]&&loadArt(e.target.files[0]).catch(err=>$('artInfo').textContent='Could not read that file: '+err.message);
 $('dataIn').onchange=e=>e.target.files[0]&&loadData(e.target.files[0]).catch(err=>$('dataInfo').textContent='Could not read that file: '+err.message);
 $('add').onclick=()=>{if(!S.w){$('artInfo').textContent='Load artwork first, then add fields.';return}addField({})};
@@ -501,6 +566,7 @@ $('pgNext').onclick=()=>{if(S.pg<S.pages)showPage(S.pg+1)};
 $('zi').onclick=()=>zoom(1.2);$('zo').onclick=()=>zoom(1/1.2);$('fit').onclick=fit;
 layer.onpointerdown=e=>{if(e.target===layer){S.sel=null;render()}};
 document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$('projSave').click();return} // Cmd+S saves the project
   if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
   if(e.key==='Delete'||e.key==='Backspace')del();
   if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();

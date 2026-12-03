@@ -18,6 +18,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 - **Shrink to fit:** optionally keep long text on one line by shrinking it to fit the field.
 - **PDF check:** a drawer that lists the CMYK values, RGB and spot colors, and transparency used, plus the media, crop, bleed, trim and art boxes in inches.
 - **Preview:** step through records, switch PDF pages and zoom.
+- **Projects:** save a whole job as one `.apvd` file (artwork, data or numbering settings, and all fields) and open it again later. Cmd+S (Ctrl+S on Windows) saves.
 
 ## How to use it
 
@@ -26,6 +27,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 3. Click **Load PDF or image**, then **Load xlsx, xls or csv**, or click **Set up numbering**.
 4. Click **Add field**, drag it into place and choose its content and style on the right.
 5. Use the arrows at the top to step through the records.
+6. Click **Save project** to keep the job as an `.apvd` file. Click **Open project** to pick it up again.
 
 ## Privacy
 
@@ -34,4 +36,3 @@ Your files never leave your computer: the PDF and spreadsheet are read inside yo
 ## Coming later
 
 - Exporting finished pages as PDF, including several-up layouts with cut-and-stack ordering
-- Saving and reopening layouts
