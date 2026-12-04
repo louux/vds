@@ -111,6 +111,8 @@ aside.r{width:270px;border-left:1px solid var(--line);gap:0}
 .ph{display:flex;align-items:center;gap:8px;margin-bottom:2px}
 .ph h2{font-size:14px;margin:0;font-weight:600;flex:1}
 .ph button{padding:2px 8px;font-size:16px;line-height:1}
+.cmyk{display:flex;gap:4px;align-items:end}.cmyk label{margin:0;flex:1;text-align:center;font-size:11.5px}.cmyk input{padding:5px 2px;text-align:center;-moz-appearance:textfield}.cmyk input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.cmyk .swatch{width:26px;height:31px;border-radius:6px;border:1px solid var(--line);flex:none}
 .seg{display:flex;gap:4px}.seg button{flex:1;padding:5px 0;display:grid;place-items:center}
 .seg .gap{flex:.3;border:none;background:none;padding:0}
 .len{width:100%;text-align:left;margin-top:4px;font-size:12px;color:var(--mute)}.len span{color:var(--ink);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -359,7 +361,7 @@ function addField(o){
   const mine=S.fields.filter(onPage),last=mine[mine.length-1],size=Math.max(10,Math.round(S.w/30));
   let x=S.w*.1,y=S.h*.1;
   if(last){x=last.x;y=last.y+last.size*1.8;if(y+size*1.2>S.h)y=S.h*.1+(mine.length%8)*size*.6}
-  const f={id:++S.n,x,y,w:S.w*.5,col:S.cols.find(c=>!mine.some(m=>m.col===c))||S.cols[0]||'',text:'New text',font:'Archivo',size,color:'#000000',b:false,i:false,al:'left',pg:S.pg,...o};
+  const f={id:++S.n,x,y,w:S.w*.5,col:S.cols.find(c=>!mine.some(m=>m.col===c))||S.cols[0]||'',text:'New text',font:'Archivo',size,cmyk:[0,0,0,100],color:'#000000',b:false,i:false,al:'left',pg:S.pg,...o};
   S.fields.push(f);S.sel=f.id;render();return f;
 }
 // Shrink to fit: keep the text on one line and make it smaller only if it is wider than the field.
@@ -414,7 +416,9 @@ function props(){
   ${f.col?'':`<label for="pt">Text</label><textarea id="pt" rows="3">${esc(f.text)}</textarea>`}
   <label for="pfont">Font</label><select id="pfont">${FONTS.map(x=>`<option value="${esc(x)}" ${x===f.font?'selected':''}>${esc(x)}</option>`).join('')}${loaded?'':`<option value="${esc(f.font)}" selected>${esc(f.font)} (not loaded)</option>`}</select>
   ${loaded?'':`<p class="h warn">This font comes from your own file, which isn't loaded. Load it to see and export it.</p><label class="btn big" for="fontIn">Load font file</label>${msg}`}
-  <div class="row"><div><label for="ps">Size (pt)</label><input id="ps" type="number" min="4" max="400" value="${Math.round(f.size)}"></div><div><label for="pk">Colour</label><input id="pk" type="color" value="${f.color}"></div></div>
+  <label for="ps">Size (pt)</label><input id="ps" type="number" min="4" max="400" value="${Math.round(f.size)}" style="width:90px">
+  <label>Colour (CMYK %)</label>
+  <div class="cmyk">${'CMYK'.split('').map((ch,i)=>`<label>${ch}<input data-ink="${i}" type="number" min="0" max="100" value="${fieldCmyk(f)[i]}" aria-label="${['Cyan','Magenta','Yellow','Black'][i]} %"></label>`).join('')}<span class="swatch" id="pk" style="background:${f.color}" title="Colour preview (the screen can only show it roughly)"></span></div>
   <label>Style</label>
   <div class="seg"><button id="pb" class="${f.b?'on':''}" title="Bold" aria-label="Bold" aria-pressed="${f.b}"><b>B</b></button><button id="pi" class="${f.i?'on':''}" title="Italic" aria-label="Italic" aria-pressed="${f.i}"><i>I</i></button><span class="gap"></span>
   ${['left','center','right'].map(a=>`<button data-al="${a}" class="${f.al===a?'on':''}" title="Align ${a}" aria-label="Align ${a}" aria-pressed="${f.al===a}"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path d="${ALIGN[a]}" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`).join('')}</div>
@@ -436,7 +440,9 @@ function props(){
   $('pfit').onchange=e=>{f.fit=e.target.checked;render()};
   $('pbg').onchange=e=>{f.bg=e.target.checked;if(f.pad===undefined)f.pad=2;render()};
   if($('ppad'))$('ppad').oninput=e=>{f.pad=Math.max(0,+e.target.value||0);layerOnly()};
-  $('pk').oninput=e=>{f.color=e.target.value;layerOnly()};
+  p.querySelectorAll('[data-ink]').forEach(inp=>inp.oninput=()=>{
+    const v=fieldCmyk(f).slice();v[+inp.dataset.ink]=Math.max(0,Math.min(100,+inp.value||0));
+    f.cmyk=v;f.color=cmykHex(v);$('pk').style.background=f.color;layerOnly()});
   $('pb').onclick=()=>set('b',!f.b);$('pi').onclick=()=>set('i',!f.i);
   p.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>set('al',b.dataset.al));
   $('pmore').ontoggle=e=>{S.moreOpen=e.target.open};
@@ -739,6 +745,12 @@ const fmt=v=>String(Math.round(v*1000)/1000);
 const mul=(m,n)=>[m[0]*n[0]+m[1]*n[2],m[0]*n[1]+m[1]*n[3],m[2]*n[0]+m[3]*n[2],m[2]*n[1]+m[3]*n[3],m[4]*n[0]+m[5]*n[2]+n[4],m[4]*n[1]+m[5]*n[3]+n[5]];
 const inv=([a,b,c,d,e,f])=>{const t=a*d-b*c;return[d/t,-b/t,-c/t,a/t,(c*f-d*e)/t,(b*e-a*f)/t]};
 // Screen colours are turned into CMYK for printing. Pure black becomes 100% black ink only.
+// Text colour is set as CMYK percentages. Older projects only have a screen colour: it's converted the same way export used to.
+const fieldCmyk=f=>f.cmyk||cmyk(f.color||'#000000').map(v=>Math.round(v*100));
+function cmykHex([c,m,y,k]){ // rough screen preview of a CMYK colour
+  const ch=v=>Math.round(255*(1-v/100)*(1-k/100)).toString(16).padStart(2,'0');
+  return '#'+ch(c)+ch(m)+ch(y);
+}
 function cmyk(hex){
   const n=parseInt(String(hex).slice(1),16)||0,r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255,k=1-Math.max(r,g,b);
   return k>=1?[0,0,0,1]:[(1-r-k)/(1-k),(1-g-k)/(1-k),(1-b-k)/(1-k),k];
@@ -758,8 +770,8 @@ async function woffToTtf(buf){
     out.set(data.subarray(0,t.len),pos);pos+=(t.len+3)&~3}
   return out.buffer;
 }
-// One font file prepared for the PDF.
-async function exportFont(doc,face,name){
+// One font file, read so its letter shapes can be drawn into the PDF as outlines (the font itself isn't put in the PDF).
+async function exportFont(face,name){
   let buf;
   if(face.F.user)buf=face.F.files[face.face]; // the person's own font file, already on this computer
   else{
@@ -767,13 +779,21 @@ async function exportFont(doc,face,name){
     if(!res||!res.ok)throw new Error('could not download the font '+name+' (check your internet connection)');
     buf=await woffToTtf(await res.arrayBuffer());
   }
-  // The whole font goes in: trimming fonts to the letters used breaks some of these font files.
-  const pf=await doc.embedFont(buf,{subset:false}),e=pf.embedder,font=e.font;
-  // .otf fonts with PostScript outlines go in whole, so the PDF must label them as OpenType.
-  if(e.isCFF&&e.isCFF())e.embedFontStream=async c=>c.register(c.flateStream(e.fontData,{Subtype:'OpenType'}));
-  // List the widths of exactly the letter shapes used, including alternate shapes some fonts swap in (e.g. Caveat).
-  const used=new Map();e.glyphCache={access:()=>[...used.values()].sort((a,b)=>a.id-b.id),invalidate(){}};
-  return{pf,e,font,used,name,upm:font.unitsPerEm,asc:font.ascent/font.unitsPerEm,desc:-font.descent/font.unitsPerEm,cache:new Map(),fakeB:face.fakeB,fakeI:face.fakeI};
+  const font=fontkit.create(new Uint8Array(buf));
+  return{font,name,upm:font.unitsPerEm,asc:font.ascent/font.unitsPerEm,desc:-font.descent/font.unitsPerEm,cache:new Map(),glyphs:new Map(),fakeB:face.fakeB,fakeI:face.fakeI};
+}
+// A letter shape as PDF drawing instructions, in font units (y goes up). Curves from TrueType fonts are turned into PDF curves.
+function glyphPath(g){
+  let s='',x=0,y=0;const n=v=>String(Math.round(v*100)/100);
+  for(const {command:c,args:a} of g.path.commands){
+    if(c==='moveTo'){s+=n(a[0])+' '+n(a[1])+' m\n';[x,y]=a}
+    else if(c==='lineTo'){s+=n(a[0])+' '+n(a[1])+' l\n';[x,y]=a}
+    else if(c==='quadraticCurveTo'){const [qx,qy,ex,ey]=a;
+      s+=n(x+2/3*(qx-x))+' '+n(y+2/3*(qy-y))+' '+n(ex+2/3*(qx-ex))+' '+n(ey+2/3*(qy-ey))+' '+n(ex)+' '+n(ey)+' c\n';x=ex;y=ey}
+    else if(c==='bezierCurveTo'){s+=a.map(n).join(' ')+' c\n';x=a[4];y=a[5]}
+    else if(c==='closePath')s+='h\n';
+  }
+  return s;
 }
 // Letters of a line, with kerning, measured in font units.
 function shape(fi,text){
@@ -783,18 +803,22 @@ function shape(fi,text){
   r={run,w,miss};if(fi.cache.size>5000)fi.cache.clear();fi.cache.set(text,r);return r;
 }
 const widthOf=(fi,t,size)=>shape(fi,t).w*size/fi.upm;
-// The PDF instruction that draws one line, letter by letter with kerning.
+// Draw one line as outlines, letter by letter with kerning. Each letter shape is stored once in the PDF and reused (keeps files small).
+// Positions are in font units, starting at the beginning of the line.
 let expRec=0; // record being exported, for the missing-letters warning
-function showText(fi,text){
-  const {run,miss}=shape(fi,text);let out='[<';
+function drawGlyphs(fi,text){
+  const {run,miss}=shape(fi,text);let out='',pen=0;
   for(const c of miss)if(!fi.missing.has(c))fi.missing.set(c,expRec+1); // letters not in the font file: they would print blank
   run.glyphs.forEach((g,k)=>{
-    if(!fi.used.has(g.id))fi.used.set(g.id,g);
-    out+=g.id.toString(16).padStart(4,'0');
-    const adj=Math.round((g.advanceWidth-run.positions[k].xAdvance)*1000/fi.upm*100)/100;
-    if(adj)out+='>'+adj+'<';
+    const pos=run.positions[k];
+    if(g.id&&g.path.commands.length){ // skip spaces and missing letters
+      let name=fi.glyphs.get(g.id);
+      if(!name){name=fi.key+'g'+g.id;fi.glyphs.set(g.id,name);fi.addGlyph(name,g)}
+      out+='q 1 0 0 1 '+fmt(pen+pos.xOffset)+' '+fmt(pos.yOffset)+' cm /'+name+' Do Q\n';
+    }
+    pen+=pos.xAdvance;
   });
-  return out+'>] TJ';
+  return out;
 }
 // Split text into lines that fit the field width, like the browser does (breaks at spaces, and inside very long words).
 function wrapLines(fi,text,size,maxW){
@@ -827,18 +851,20 @@ function fieldPdf(f,text,fi){
     lines=text.split('\n');const w=Math.max(...lines.map(l=>widthOf(fi,l,size)));
     if(w>f.w+0.5)size=size*f.w/w*0.995;
   }else lines=wrapLines(fi,text,size,f.w);
-  const lh=size*1.15,base=(lh-(fi.asc+fi.desc)*size)/2+fi.asc*size,[c,m,y,k]=cmyk(f.color).map(fmt);
-  sz=size;let s=box(lines.length)+'BT /'+fi.key+' '+fmt(size)+' Tf '+c+' '+m+' '+y+' '+k+' k\n';
-  if(fi.fakeB){ // imitation bold: outline the letters too, like the browser does
+  const lh=size*1.15,base=(lh-(fi.asc+fi.desc)*size)/2+fi.asc*size,[c,m,y,k]=fieldCmyk(f).map(v=>fmt(v/100));
+  sz=size;let s=box(lines.length)+'q '+c+' '+m+' '+y+' '+k+' k\n';
+  if(fi.fakeB){ // imitation bold: the letters get an outline stroke too, like the browser does (width in font units)
     const r=size<=9?1/24:size>=36?1/32:1/24+(size-9)/27*(1/32-1/24);
-    s+=c+' '+m+' '+y+' '+k+' K '+fmt(size*r)+' w 2 Tr\n';
+    s+=c+' '+m+' '+y+' '+k+' K '+fmt(r*fi.upm)+' w 1 j\n';
   }
+  const sc=size/fi.upm,sk=fi.fakeI?0.2493*sc:0; // font units to points; imitation italic slants 14 degrees
   lines.forEach((ln,n)=>{
     const t=ln.replace(/ +$/,'');if(!t)return;
     const w=widthOf(fi,t,size),x=f.x+(f.al==='center'?(f.w-w)/2:f.al==='right'?f.w-w:0);
-    s+='1 0 '+(fi.fakeI?'0.2493':'0')+' 1 '+fmt(x)+' '+fmt(-(f.y+n*lh+base))+' Tm '+showText(fi,t)+'\n';
+    const p6=v=>String(+v.toPrecision(6)); // the letter scale is tiny (size ÷ font units), so it needs more digits than positions
+    s+='q '+p6(sc)+' 0 '+p6(sk)+' '+p6(sc)+' '+fmt(x)+' '+fmt(-(f.y+n*lh+base))+' cm\n'+drawGlyphs(fi,t)+'Q\n';
   });
-  return s+'ET\n';
+  return s+'Q\n';
 }
 // Ask where to save first: Chrome and Edge only allow the save dialog right after a click.
 async function exportPdf(){
@@ -859,9 +885,9 @@ async function exportPdf(){
   try{
     const {PDFDocument,PDFName}=PDFLib,N=k=>PDFName.of(k);
     if(!window.fontkit)await loadScript(FONTKIT_URL);
-    const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
+    const doc=await PDFDocument.create();
     doc.setTitle(name.replace(/\.pdf$/,''));doc.setProducer('Variable Data Studio');doc.setCreator('Variable Data Studio');
-    const ctx=doc.context,xobj=ctx.obj({}),fontDict=ctx.obj({});
+    const ctx=doc.context,xobj=ctx.obj({});
     // Artwork pages: where they sit, their page boxes, and how screen positions map onto them
     const art=[];
     if(S.pdf){
@@ -894,10 +920,15 @@ async function exportPdf(){
     const fontsBy={};let fn=0;
     for(const a of art)for(const f of a.fields){
       const face=pickFace(f.font,f.b,f.i),key=face.F.pkg+face.face+(face.fakeB?'B':'')+(face.fakeI?'I':'');
-      if(!fontsBy[key]){info.textContent='Downloading font '+f.font+'…';fontsBy[key]=await exportFont(doc,face,f.font);fontsBy[key].key='F'+(++fn);fontsBy[key].missing=new Map();fontDict.set(N('F'+fn),fontsBy[key].pf.ref)}
+      if(!fontsBy[key]){
+        info.textContent='Downloading font '+f.font+'…';const fi=fontsBy[key]=await exportFont(face,f.font);fi.key='F'+(++fn);fi.missing=new Map();
+        const pad=fi.upm*0.06; // room for the imitation-bold stroke
+        fi.addGlyph=(name,g)=>{const b=g.bbox;xobj.set(N(name),ctx.register(ctx.flateStream(glyphPath(g)+(fi.fakeB?'B':'f'),
+          {Type:'XObject',Subtype:'Form',BBox:[b.minX-pad,b.minY-pad,b.maxX+pad,b.maxY+pad].map(Math.round)})))};
+      }
       f._fi=fontsBy[key];
     }
-    const resRef=ctx.register(ctx.obj({XObject:xobj,Font:fontDict})); // shared by every page
+    const resRef=ctx.register(ctx.obj({XObject:xobj})); // shared by every page
     // Page settings that are the same for every record: size, page boxes, rotation
     const rootRef=doc.catalog.get(N('Pages')),kids=[];let group=null;
     const arr=b=>[b.x,b.y,b.x+b.width,b.y+b.height];
