@@ -83,7 +83,23 @@ aside.l{border-right:1px solid var(--line)}
 #expProg{display:flex;gap:6px;align-items:center;margin-top:8px}#expProg progress{flex:1;accent-color:var(--acc)}
 /* Middle: artwork and the bar under it */
 main{display:flex;flex-direction:column;min-width:0;min-height:0}
-#wrap{flex:1;overflow:auto;padding:28px;display:grid}
+#view{flex:1;display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:18px minmax(0,1fr);min-height:0;position:relative}
+#view.noart{grid-template-columns:0 minmax(0,1fr);grid-template-rows:0 minmax(0,1fr)}#view.noart canvas,#view.noart .corner,#view.noart #guides{display:none}
+#view canvas{width:100%;height:100%;display:block;cursor:pointer}
+#rulerX{cursor:row-resize!important}#rulerY{cursor:col-resize!important}
+#view .corner{background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#wrap{overflow:auto;padding:28px;display:grid;min-height:0;min-width:0;grid-column:2;grid-row:2}
+#rulerX{grid-column:2;grid-row:1}#rulerY{grid-column:1;grid-row:2}#view .corner{grid-column:1;grid-row:1}
+/* Guides (cyan, like Photoshop) and snap lines (magenta, only while dragging) */
+#guides{position:absolute;left:18px;top:18px;right:0;bottom:0;pointer-events:none;overflow:hidden}
+#guides .gx,#guides .gy{position:absolute;pointer-events:auto}
+#guides .gx{top:0;bottom:0;width:7px;margin-left:-3px;cursor:col-resize}
+#guides .gy{left:0;right:0;height:7px;margin-top:-3px;cursor:row-resize}
+#guides .gx::after,#guides .gy::after{content:"";position:absolute;background:#00b4ff}
+#guides .gx::after{left:3px;top:0;bottom:0;width:1px}#guides .gy::after{top:3px;left:0;right:0;height:1px}
+#guides .sl{pointer-events:none}#guides .sl::after{background:#ff2fa0}
+#guides .gtag{position:absolute;background:var(--ink);color:var(--panel);font-size:11.5px;padding:2px 6px;border-radius:4px;white-space:nowrap}
+.f .bl{display:inline-block;width:0;height:0;vertical-align:baseline}
 #stage{position:relative;margin:auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.28);flex:none}
 #stage canvas,#stage img{position:absolute;inset:0;width:100%;height:100%;display:block}
 #layer{position:absolute;inset:0}
@@ -91,7 +107,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .f:hover{outline-color:color-mix(in srgb,var(--sel) 60%,transparent)}.f.sel{outline:1.5px solid var(--sel)}
 .f .hd{position:absolute;right:-5px;bottom:-5px;width:10px;height:10px;background:var(--sel);border-radius:2px;cursor:ew-resize;display:none}
 .f.sel .hd{display:block}
-.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#667085;padding:20px;pointer-events:none}
+.empty{position:absolute;left:50%;top:50%;width:320px;transform:translate(-50%,-50%);text-align:center;color:var(--mute);pointer-events:none} /* centred on the (still empty) artwork spot */
 .bar{display:flex;gap:6px;align-items:center;padding:6px 12px;background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
 .bar button{padding:4px 9px}
 .bar b{min-width:96px;text-align:center;font-weight:600;font-size:13px}
@@ -194,10 +210,16 @@ aside.r{width:270px;border-left:1px solid var(--line);gap:0}
   </section>
 </aside>
 <main>
+  <div id="view" class="noart">
+  <div class="corner"></div>
+  <canvas id="rulerX" title="Drag down to add a guide"></canvas>
+  <canvas id="rulerY" title="Drag right to add a guide"></canvas>
   <div id="wrap"><div id="stage"><div id="layer"></div><div class="empty" id="empty"><div><b>Start with step 1: load your artwork</b><br>Your PDF or image appears here.</div></div></div></div>
+  <div id="guides"></div>
+  </div>
   <div id="pfBody" hidden></div>
   <div class="bar" id="bar" hidden>
-    <span class="grp" id="recBar"><button id="prev" aria-label="Previous record" title="Previous record (left arrow key)">‹</button><b id="rec">No records</b><button id="next" aria-label="Next record" title="Next record (right arrow key)">›</button></span>
+    <span class="grp" id="recBar"><button id="prev" aria-label="Previous record" title="Previous record (left arrow key, when no field is selected)">‹</button><b id="rec">No records</b><button id="next" aria-label="Next record" title="Next record (right arrow key, when no field is selected)">›</button></span>
     <span class="grp" id="pgBar" style="display:none"><span class="div"></span><button id="pgPrev" aria-label="Previous page">‹</button><b id="pgLbl">Page 1 of 1</b><button id="pgNext" aria-label="Next page">›</button></span>
     <span class="sp"></span>
     <span id="pf" hidden><button id="pfTab" aria-expanded="false" aria-controls="pfBody" title="Colours, transparency and page sizes of the artwork"><span id="pfSum">PDF check</span> <span id="pfArrow">▲</span></button></span>
@@ -284,7 +306,7 @@ async function loadFontFile(file){
 const stage=$('stage'),layer=$('layer');
 
 async function loadArt(file){
-  S.pdf=null;S.pages=1;S.pg=1;S.sel=null;S.lib=null;S.pfCache={};S.art=null;
+  S.pdf=null;S.pages=1;S.pg=1;S.sel=null;S.lib=null;S.pfCache={};S.art=null;S.guides=[];S.origin={x:0,y:0};
   if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){
     const buf=await file.arrayBuffer();
     S.art={name:file.name,type:'application/pdf',bytes:new Uint8Array(buf.slice(0))}; // kept for saving the project
@@ -307,13 +329,20 @@ async function showPage(n){
   const el=document.createElement('canvas');el.width=v.width;el.height=v.height;
   await pg.render({canvasContext:el.getContext('2d'),viewport:v}).promise;
   if(pdf!==S.pdf)return; // a different file was loaded meanwhile
-  S.pg=n;S.w=v1.width;S.h=v1.height;S.sel=null;
+  S.pg=n;S.w=v1.width;S.h=v1.height;S.sel=null;S.origin={x:0,y:0};
   putArt(el);
+  // Rulers count from the top-left corner of the trim box, if the PDF has one
+  if(S.lib)S.lib.then(doc=>{
+    const sp=doc.getPage(n-1);if(pdf!==S.pdf||S.pg!==n||!sp.node.get(PDFLib.PDFName.of('TrimBox')))return;
+    const t=sp.getTrimBox(),a=v1.convertToViewportPoint(t.x,t.y),b=v1.convertToViewportPoint(t.x+t.width,t.y+t.height);
+    S.origin={x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1])};drawRulers();
+  }).catch(()=>{});
 }
 function putArt(el){
   stage.querySelectorAll('canvas,img').forEach(e=>e.remove());
   stage.prepend(el);$('empty').style.display='none';
   $('pgBar').style.display=S.pages<2?'none':'';$('pgLbl').textContent='Page '+S.pg+' of '+S.pages;
+  $('view').classList.remove('noart'); // show the rulers first, so Fit measures the space that's left
   fit();pfUpdate();
 }
 async function loadData(file){
@@ -367,7 +396,7 @@ function addField(o){
 // Shrink to fit: keep the text on one line and make it smaller only if it is wider than the field.
 function fitText(d,f){
   d.style.whiteSpace='pre';d.style.fontSize=f.size*S.z+'px';delete S.fitSize[f.id];
-  const t=d.firstChild,avail=f.w*S.z;if(!t||!avail)return;
+  const t=[...d.childNodes].find(n=>n.nodeType===3),avail=f.w*S.z;if(!t||!avail)return;
   const rg=document.createRange();rg.selectNodeContents(t);
   let size=f.size;
   for(let k=0;k<4;k++){const w=rg.getBoundingClientRect().width;if(w<=avail+0.5)break;
@@ -375,27 +404,33 @@ function fitText(d,f){
   if(size<f.size)S.fitSize[f.id]=size;
 }
 function render(){
-  layer.innerHTML='';
+  layer.innerHTML='';S.els=new Map();
   S.fields.filter(onPage).forEach(f=>{
     const d=document.createElement('div');d.className='f'+(f.id===S.sel?' sel':'');
     Object.assign(d.style,{left:f.x*S.z+'px',top:f.y*S.z+'px',width:f.w*S.z+'px',fontFamily:`'${fontInfo(f.font).css}',sans-serif`,fontSize:f.size*S.z+'px',color:f.color,fontWeight:f.b?700:400,fontStyle:f.i?'italic':'normal',textAlign:f.al});
     if(f.bg){d.style.background='#fff';d.style.boxShadow=`0 0 0 ${(f.pad??2)*S.z}px #fff`} // white box: the field's width, text height, plus the margin all round
-    d.textContent=val(f)||'\u00a0';
+    const bl=document.createElement('span');bl.className='bl';d.appendChild(bl); // marks where the first line's baseline is, for snapping
+    d.appendChild(document.createTextNode(val(f)||'\u00a0'));
     const h=document.createElement('i');h.className='hd';d.appendChild(h);
     d.onpointerdown=e=>{
       S.sel=f.id;const rz=e.target===h,sx=e.clientX,sy=e.clientY,ox=f.x,oy=f.y,ow=f.w;
+      const tg=snapTargets(f),me=fieldBox(f);
       d.setPointerCapture(e.pointerId);
-      d.onpointermove=m=>{const dx=(m.clientX-sx)/S.z,dy=(m.clientY-sy)/S.z;
-        if(rz)f.w=Math.max(20,ow+dx);else{f.x=ox+dx;f.y=oy+dy}
-        d.style.left=f.x*S.z+'px';d.style.top=f.y*S.z+'px';d.style.width=f.w*S.z+'px';if(rz&&f.fit)fitText(d,f)};
-      d.onpointerup=()=>{d.onpointermove=d.onpointerup=null;render()};
+      d.onpointermove=m=>{const dx=(m.clientX-sx)/S.z,dy=(m.clientY-sy)/S.z,snap=!(m.metaKey||m.ctrlKey);S.snapLines=[]; // hold Cmd to move without snapping
+        if(rz){f.w=Math.max(20,ow+dx);const a=snap&&snapTo(tg.xs,[f.x+f.w]);if(a){f.w+=a.d;S.snapLines.push({axis:'x',pos:a.at})}}
+        else{f.x=ox+dx;f.y=oy+dy;
+          const a=snap&&snapTo(tg.xs,[f.x,f.x+f.w/2,f.x+f.w]);if(a){f.x+=a.d;S.snapLines.push({axis:'x',pos:a.at})}
+          const b=snap&&snapTo(tg.ys,[f.y,f.y+me.h/2,f.y+me.h,f.y+me.bl]);if(b){f.y+=b.d;S.snapLines.push({axis:'y',pos:b.at})}}
+        d.style.left=f.x*S.z+'px';d.style.top=f.y*S.z+'px';d.style.width=f.w*S.z+'px';if(rz&&f.fit)fitText(d,f);drawGuides()};
+      d.onpointerup=()=>{d.onpointermove=d.onpointerup=null;S.snapLines=[];render()};
       list();props();
     };
-    layer.appendChild(d);
+    layer.appendChild(d);S.els.set(f.id,d);
     if(f.fit)fitText(d,f);
   });
   $('rec').textContent=S.rows.length?'Record '+(S.idx+1)+' of '+S.rows.length:'No records';
   steps();list();if(!S.keepPanel)props();
+  drawRulers();drawGuides();
 }
 function list(){
   const ul=$('list');ul.innerHTML='';
@@ -995,7 +1030,7 @@ async function saveProject(){
     source:S.sheet?'sheet':S.numOpen?'num':null,
     spreadsheet:S.sheet?{name:S.sheet.name||'',columns:S.sheet.cols,rows:S.sheet.rows}:null,
     numbering,
-    fields:S.fields,nextFieldId:S.n
+    fields:S.fields,nextFieldId:S.n,guides:S.guides
   };
   const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
   const name=(S.projName||S.art.name.replace(/\.[^.]+$/,''))+'.apvd';
@@ -1029,6 +1064,7 @@ async function openProject(file){
     S.numOpen=true;applyNumbering();
   }else rebuild();
   S.fields=Array.isArray(p.fields)?p.fields:[];
+  S.guides=Array.isArray(p.guides)?p.guides.filter(g=>(g.axis==='x'||g.axis==='y')&&isFinite(g.pos)):[];
   S.n=Math.max(p.nextFieldId||0,...S.fields.map(f=>f.id||0));
   S.idx=Math.max(0,Math.min(p.record||0,S.rows.length-1));
   if(p.page>1&&p.page<=S.pages)await showPage(p.page);
@@ -1064,15 +1100,92 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&S.sel){S.sel=null;render();return} // Esc closes the field settings
   if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
   if(e.key==='Delete'||e.key==='Backspace')del();
+  if(S.sel&&/^Arrow/.test(e.key)){ // arrows nudge the selected field: 1 pt, or 10 pt with Shift
+    const f=cur(),st=e.shiftKey?10:1;e.preventDefault();
+    if(e.key==='ArrowLeft')f.x-=st;if(e.key==='ArrowRight')f.x+=st;if(e.key==='ArrowUp')f.y-=st;if(e.key==='ArrowDown')f.y+=st;
+    render();return}
   if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();
 });
 addEventListener('resize',()=>S.w&&fit());
+
+/* ===== Rulers (inches), guides and snapping ===== */
+// Positions are in artwork units (points: 72 = 1 inch). The rulers' zero is S.origin (the trim corner, or the page corner).
+S.guides=[];S.origin={x:0,y:0};S.snapLines=[];
+const inchText=v=>String(+(v/72).toFixed(3))+' in';
+function drawRulers(){
+  const view=$('view');view.classList.toggle('noart',!S.w);if(!S.w)return;
+  const wr=$('wrap').getBoundingClientRect(),st=stage.getBoundingClientRect(),dpr=window.devicePixelRatio||1,css=getComputedStyle(document.documentElement);
+  const ink=css.getPropertyValue('--mute').trim(),bg=css.getPropertyValue('--panel').trim(),line=css.getPropertyValue('--line').trim();
+  const ppi=72*S.z,sub=ppi>=240?16:ppi>=120?8:ppi>=60?4:ppi>=30?2:1,every=ppi>=30?1:ppi>=12?2:5; // ticks per inch, and how often to write a number
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  [['rulerX',wr.width,st.left-wr.left+S.origin.x*S.z],['rulerY',wr.height,st.top-wr.top+S.origin.y*S.z]].forEach(([id,len,o])=>{
+    const c=$(id),hor=id==='rulerX',W=hor?len:18,H=hor?18:len;
+    c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);
+    const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+    x.fillStyle=bg;x.fillRect(0,0,W,H);x.fillStyle=line;hor?x.fillRect(0,17,W,1):x.fillRect(17,0,1,H);
+    x.fillStyle=ink;x.font='10px system-ui,sans-serif';x.textBaseline='top';
+    for(let i=Math.floor(-o/ppi)-1;i<=Math.ceil((len-o)/ppi)+1;i++)for(let k=0;k<sub;k++){
+      const p=Math.round(o+(i+k/sub)*ppi)+.5;if(p<0||p>len)continue;
+      const d=k?sub/gcd(k,sub):1,t=d===1?18:d===2?8:d===4?6:d===8?4:3; // longer ticks for whole, half and quarter inches
+      hor?x.fillRect(p-.5,18-t,1,t):x.fillRect(18-t,p-.5,t,1);
+      if(!k&&i%every===0){if(hor)x.fillText(String(i),p+3,1);else{x.save();x.translate(1,p+3);x.rotate(Math.PI/2);x.fillText(String(i),0,-9);x.restore()}}
+    }
+  });
+}
+function drawGuides(tag){
+  const box=$('guides');box.innerHTML='';if(!S.w)return;
+  const wr=$('wrap').getBoundingClientRect(),st=stage.getBoundingClientRect(),x0=st.left-wr.left,y0=st.top-wr.top;
+  const add=(cls,axis,pos)=>{const e=document.createElement('div');e.className=cls+(axis==='x'?' gx':' gy');
+    if(axis==='x')e.style.left=x0+pos*S.z+'px';else e.style.top=y0+pos*S.z+'px';box.appendChild(e);return e};
+  S.guides.forEach(g=>{if(!isFinite(g.pos))return;const e=add('g',g.axis,g.pos);
+    e.title='Guide at '+inchText(g.pos-S.origin[g.axis])+'. Drag it back to the ruler to remove it. Double-click to type a position.';
+    e.onpointerdown=ev=>guideDrag(ev,g);e.ondblclick=()=>guideType(g)});
+  S.snapLines.forEach(l=>add('sl',l.axis,l.pos));
+  if(tag){const t=document.createElement('div');t.className='gtag';t.textContent=tag.text;t.style.left=tag.x+'px';t.style.top=tag.y+'px';box.appendChild(t)}
+}
+// Drag a guide (a new one from a ruler, or one already there). Dropping it on a ruler, or off the artwork area, removes it.
+function guideDrag(e,g){
+  e.preventDefault();e.stopPropagation();if(!S.guides.includes(g))S.guides.push(g);
+  const move=m=>{
+    const wr=$('wrap').getBoundingClientRect(),st=stage.getBoundingClientRect(),o=S.origin[g.axis];
+    let pos=g.axis==='x'?(m.clientX-st.left)/S.z:(m.clientY-st.top)/S.z;
+    if(m.shiftKey)pos=o+Math.round((pos-o)/72*16)/16*72; // Shift: stick to 1/16 inch
+    g.pos=pos;g.out=m.clientX<wr.left||m.clientY<wr.top||m.clientX>wr.right||m.clientY>wr.bottom;
+    drawGuides(g.out?null:{text:inchText(pos-o),x:m.clientX-wr.left+12,y:m.clientY-wr.top+12});
+  };
+  const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);
+    if(g.out||!isFinite(g.pos))S.guides=S.guides.filter(x=>x!==g);delete g.out;drawGuides()};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);move(e);
+}
+function guideType(g){
+  const o=S.origin[g.axis],v=prompt('Guide position in inches, measured from the '+(g.axis==='x'?'left':'top')+' ruler\'s 0:',String(+((g.pos-o)/72).toFixed(3)));
+  if(v!==null&&v.trim()!==''&&isFinite(+v)){g.pos=o+(+v)*72;drawGuides()}
+}
+$('rulerX').onpointerdown=e=>guideDrag(e,{axis:'y'}); // the top ruler makes horizontal guides
+$('rulerY').onpointerdown=e=>guideDrag(e,{axis:'x'}); // the left ruler makes vertical guides
+$('wrap').addEventListener('scroll',()=>{drawRulers();drawGuides()});
+// A field's height and first-line baseline on screen, in artwork units
+function fieldBox(f){const el=S.els&&S.els.get(f.id);if(!el)return{h:0,bl:0};const b=el.querySelector('.bl');return{h:el.offsetHeight/S.z,bl:b?b.offsetTop/S.z:0}}
+// What a moving field can snap to: guides, the artwork's edges and centre, and the edges, centres and baselines of the other fields on this page
+function snapTargets(f){
+  const xs=[0,S.w/2,S.w],ys=[0,S.h/2,S.h];
+  S.guides.forEach(g=>(g.axis==='x'?xs:ys).push(g.pos));
+  S.fields.filter(o=>o!==f&&onPage(o)).forEach(o=>{const b=fieldBox(o);xs.push(o.x,o.x+o.w/2,o.x+o.w);ys.push(o.y,o.y+b.h/2,o.y+b.h,o.y+b.bl)});
+  return{xs,ys};
+}
+// The closest target within 6 screen pixels of any of the field's points
+function snapTo(targets,points){
+  let best=null;const lim=6/S.z;
+  for(const t of targets)for(const p of points){const d=t-p;if(Math.abs(d)<=lim&&(!best||Math.abs(d)<Math.abs(best.d)))best={d,at:t}}
+  return best;
+}
 
 /* ===== Colour themes: small squares next to the title. The choice is remembered in this browser only. ===== */
 const THEMES=[['one-light','Atom One Light','#FAFAFA','#4078F2'],['one-dark','One Dark','#282C34','#61AFEF'],['solarized-light','Solarized Light','#FDF6E3','#268BD2'],['nord','Nord','#3B4252','#88C0D0'],['classic','Classic','#f6f7f9','#c8226a']];
 function setTheme(id){
   document.documentElement.dataset.theme=id;try{localStorage.setItem('vds-theme',id)}catch(e){}
   $('themes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===id));
+  drawRulers();
 }
 THEMES.forEach(([id,name,bg,ac])=>{const b=document.createElement('button');b.dataset.t=id;b.title=name;b.setAttribute('aria-label',name+' colour theme');
   b.style.background=bg;b.innerHTML='<i style="background:'+ac+'"></i>';b.onclick=()=>setTheme(id);$('themes').appendChild(b)});

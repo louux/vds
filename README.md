@@ -15,6 +15,8 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
   - check digits (MOD 7, MOD 9, MOD 10 Luhn, MOD 11)
 - **Text fields:** place, move and resize. Link each field to a column, the number or fixed text. Set the font, size, CMYK colour (type exact C, M, Y and K percentages), bold, italic and alignment.
 - **White box behind text:** tick it in a field's settings to put a white box behind the text, for example when a numbered job has no white space for the number. The box is as wide as the field and as tall as the text, plus a margin you choose. In the PDF it's paper white (no ink) and covers the artwork underneath.
+- **Rulers and guides:** rulers in inches along the top and left of the artwork, counting from the trim corner (or the page corner if the PDF has no trim box). Drag from a ruler to add a guide, drag a guide back onto a ruler to remove it, and double-click a guide to type its exact position. Hold Shift while dragging a guide to stick to 1/16 inch. Guides are saved in the project.
+- **Snapping:** a field you move snaps its left, centre or right and its top, middle, bottom or baseline to guides, to the artwork's edges and centre, and to the other fields. Hold Cmd (Ctrl on Windows) to move without snapping. Arrow keys nudge the selected field by 1 pt (10 pt with Shift).
 - **Length check:** see the shortest and longest entry in a column and jump straight to it.
 - **Shrink to fit:** optionally keep long text on one line by shrinking it to fit the field.
 - **PDF check:** a button under the artwork that opens a list of the CMYK values, RGB and spot colors, and transparency used, plus the media, crop, bleed, trim and art boxes in inches.
@@ -34,7 +36,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 3. Step 1, **Artwork:** click **Load PDF or image**.
 4. Step 2, **Data:** click **Spreadsheet** to load an xlsx, xls or csv file, or **Numbering** for numbered tickets. For a second, separate number, click **+ Add a second number**.
 5. Step 3, **Text fields:** click **Add text field** and drag it into place. Each new field appears under the last one. Switching between a spreadsheet and numbering deletes the fields linked to the old data (you're asked first). Its settings open on the right: what it shows, font, size, colour and style. Less-used settings are under **More options**. Press Esc or × to close them.
-6. Use the bar under the artwork to step through the records, switch PDF pages, zoom and open the **PDF check**.
+6. Drag guides out of the rulers to line fields up; fields snap to them. Use the bar under the artwork to step through the records, switch PDF pages, zoom and open the **PDF check**.
 7. Click **Save project** (top right) to keep the job as an `.apvd` file. Click **Open project** to pick it up again.
 8. Step 4: click **Export PDF** (top right) to make the finished PDF.
 
