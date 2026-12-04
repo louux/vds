@@ -40,6 +40,20 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
 7. Click **Save project** (top right) to keep the job as an `.apvd` file. Click **Open project** to pick it up again.
 8. Step 4: click **Export PDF** (top right) to make the finished PDF.
 
+## How it's built
+
+Variable Data Studio is a single web page, `index.html`, written in plain HTML, CSS and JavaScript. There's nothing to install, no build step, no server and no database: open the file in a browser and everything runs right there on your computer.
+
+It stands on a few excellent free, open-source tools, loaded from public CDNs when the page opens:
+
+| Tool | What it does here | Licence |
+|---|---|---|
+| [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla | Shows your PDF artwork on screen | Apache 2.0 |
+| [pdf-lib](https://pdf-lib.js.org/) | Builds the exported PDF and reads the details for the PDF check | MIT |
+| [fontkit](https://github.com/Hopding/fontkit) | Reads font files for letter shapes and spacing, so text can be turned into outlines | MIT |
+| [SheetJS](https://sheetjs.com/) Community Edition | Reads xlsx, xls and csv spreadsheets | Apache 2.0 |
+| [Fontsource](https://fontsource.org/) | Supplies the built-in fonts (Google Fonts and others) | Each font's own open licence, mostly the SIL Open Font License |
+
 ## Privacy
 
 Your files never leave your computer: the PDF and spreadsheet are read, and the finished PDF is made, inside your browser. An internet connection is needed only to load the app's fonts and its PDF and spreadsheet tools.
