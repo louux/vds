@@ -83,9 +83,9 @@ aside.l{border-right:1px solid var(--line)}
 #expProg{display:flex;gap:6px;align-items:center;margin-top:8px}#expProg progress{flex:1;accent-color:var(--acc)}
 /* Middle: artwork and the bar under it */
 main{display:flex;flex-direction:column;min-width:0;min-height:0}
-#view{flex:1;display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:18px minmax(0,1fr);min-height:0;position:relative}
+#view{flex:1;display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:18px minmax(0,1fr);min-height:0;position:relative;overflow:hidden}
 #view.noart{grid-template-columns:0 minmax(0,1fr);grid-template-rows:0 minmax(0,1fr)}#view.noart canvas,#view.noart .corner,#view.noart #guides{display:none}
-#view canvas{width:100%;height:100%;display:block;cursor:pointer}
+#view canvas{display:block;align-self:start;justify-self:start;cursor:pointer}#rulerX{height:18px}#rulerY{width:18px}
 #rulerX{cursor:row-resize!important}#rulerY{cursor:col-resize!important}
 #view .corner{background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 #wrap{overflow:auto;padding:28px;display:grid;min-height:0;min-width:0;grid-column:2;grid-row:2}
@@ -1107,6 +1107,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();
 });
 addEventListener('resize',()=>S.w&&fit());
+new ResizeObserver(()=>S.w&&(drawRulers(),drawGuides())).observe($('wrap')); // panels opening change the artwork area's size too
 
 /* ===== Rulers (inches), guides and snapping ===== */
 // Positions are in artwork units (points: 72 = 1 inch). The rulers' zero is S.origin (the trim corner, or the page corner).
@@ -1120,7 +1121,7 @@ function drawRulers(){
   const gcd=(a,b)=>b?gcd(b,a%b):a;
   [['rulerX',wr.width,st.left-wr.left+S.origin.x*S.z],['rulerY',wr.height,st.top-wr.top+S.origin.y*S.z]].forEach(([id,len,o])=>{
     const c=$(id),hor=id==='rulerX',W=hor?len:18,H=hor?18:len;
-    c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);
+    c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.width=W+'px';c.style.height=H+'px'; // exact sizes: some Safari versions stretch a canvas sized by %
     const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
     x.fillStyle=bg;x.fillRect(0,0,W,H);x.fillStyle=line;hor?x.fillRect(0,17,W,1):x.fillRect(17,0,1,H);
     x.fillStyle=ink;x.font='10px system-ui,sans-serif';x.textBaseline='top';
