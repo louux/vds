@@ -131,6 +131,7 @@ aside.r{width:270px;border-left:1px solid var(--line);gap:0}
 .cmyk .swatch{width:26px;height:31px;border-radius:6px;border:1px solid var(--line);flex:none}
 .seg{display:flex;gap:4px}.seg button{flex:1;padding:5px 0;display:grid;place-items:center}
 .seg .gap{flex:.3;border:none;background:none;padding:0}
+.seg.rot{align-items:center}.seg.rot button{font-size:16px;line-height:1}.seg.rot input{flex:1;width:0;min-width:0}.seg.rot .deg{color:var(--mute);margin-left:-2px}
 .len{width:100%;text-align:left;margin-top:4px;font-size:12px;color:var(--mute)}.len span{color:var(--ink);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pd{width:100%;margin-top:16px;color:var(--warn)}
 #pd:hover{border-color:var(--warn)}
@@ -398,9 +399,10 @@ function fitText(d,f){
   d.style.whiteSpace='pre';d.style.fontSize=f.size*S.z+'px';delete S.fitSize[f.id];
   const t=[...d.childNodes].find(n=>n.nodeType===3),avail=f.w*S.z;if(!t||!avail)return;
   const rg=document.createRange();rg.selectNodeContents(t);
-  let size=f.size;
+  let size=f.size;const tr=d.style.transform;d.style.transform='none'; // measure the text as if it weren't turned
   for(let k=0;k<4;k++){const w=rg.getBoundingClientRect().width;if(w<=avail+0.5)break;
     size=size*avail/w*0.995;d.style.fontSize=size*S.z+'px'}
+  d.style.transform=tr;
   if(size<f.size)S.fitSize[f.id]=size;
 }
 function render(){
@@ -411,17 +413,19 @@ function render(){
     if(f.bg){d.style.background='#fff';d.style.boxShadow=`0 0 0 ${(f.pad??2)*S.z}px #fff`} // white box: the field's width, text height, plus the margin all round
     const bl=document.createElement('span');bl.className='bl';d.appendChild(bl); // marks where the first line's baseline is, for snapping
     d.appendChild(document.createTextNode(val(f)||'\u00a0'));
-    const h=document.createElement('i');h.className='hd';d.appendChild(h);
+    const h=document.createElement('i');h.className='hd';d.appendChild(h);setRot(d,f);
     d.onpointerdown=e=>{
       S.sel=f.id;const rz=e.target===h,sx=e.clientX,sy=e.clientY,ox=f.x,oy=f.y,ow=f.w;
-      const tg=snapTargets(f),me=fieldBox(f);
+      const tg=snapTargets(f),mp=snapPts(f),rx=mp.xs.map(v=>v-ox),ry=mp.ys.map(v=>v-oy); // this field's snap points, relative to its corner
       d.setPointerCapture(e.pointerId);
       d.onpointermove=m=>{const dx=(m.clientX-sx)/S.z,dy=(m.clientY-sy)/S.z,snap=!(m.metaKey||m.ctrlKey);S.snapLines=[]; // hold Cmd to move without snapping
-        if(rz){f.w=Math.max(20,ow+dx);const a=snap&&snapTo(tg.xs,[f.x+f.w]);if(a){f.w+=a.d;S.snapLines.push({axis:'x',pos:a.at})}}
+        if(rz){const t=-rotOf(f)*Math.PI/180,c0=toPage(f,0,0);f.w=Math.max(20,ow+dx*Math.cos(t)+dy*Math.sin(t)); // stretch along the text's direction
+          if(rotOf(f)){const c1=toPage(f,0,0);f.x+=c0.x-c1.x;f.y+=c0.y-c1.y} // a turned field keeps the start of its text in place
+          else{const a=snap&&snapTo(tg.xs,[f.x+f.w]);if(a){f.w+=a.d;S.snapLines.push({axis:'x',pos:a.at})}}}
         else{f.x=ox+dx;f.y=oy+dy;
-          const a=snap&&snapTo(tg.xs,[f.x,f.x+f.w/2,f.x+f.w]);if(a){f.x+=a.d;S.snapLines.push({axis:'x',pos:a.at})}
-          const b=snap&&snapTo(tg.ys,[f.y,f.y+me.h/2,f.y+me.h,f.y+me.bl]);if(b){f.y+=b.d;S.snapLines.push({axis:'y',pos:b.at})}}
-        d.style.left=f.x*S.z+'px';d.style.top=f.y*S.z+'px';d.style.width=f.w*S.z+'px';if(rz&&f.fit)fitText(d,f);drawGuides()};
+          const a=snap&&snapTo(tg.xs,rx.map(v=>f.x+v));if(a){f.x+=a.d;S.snapLines.push({axis:'x',pos:a.at})}
+          const b=snap&&snapTo(tg.ys,ry.map(v=>f.y+v));if(b){f.y+=b.d;S.snapLines.push({axis:'y',pos:b.at})}}
+        d.style.left=f.x*S.z+'px';d.style.top=f.y*S.z+'px';d.style.width=f.w*S.z+'px';setRot(d,f);if(rz&&f.fit)fitText(d,f);drawGuides()};
       d.onpointerup=()=>{d.onpointermove=d.onpointerup=null;S.snapLines=[];render()};
       list();props();
     };
@@ -457,6 +461,8 @@ function props(){
   <label>Style</label>
   <div class="seg"><button id="pb" class="${f.b?'on':''}" title="Bold" aria-label="Bold" aria-pressed="${f.b}"><b>B</b></button><button id="pi" class="${f.i?'on':''}" title="Italic" aria-label="Italic" aria-pressed="${f.i}"><i>I</i></button><span class="gap"></span>
   ${['left','center','right'].map(a=>`<button data-al="${a}" class="${f.al===a?'on':''}" title="Align ${a}" aria-label="Align ${a}" aria-pressed="${f.al===a}"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path d="${ALIGN[a]}" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`).join('')}</div>
+  <label for="prot">Rotation</label>
+  <div class="seg rot"><button id="prl" title="Turn left 90°" aria-label="Turn left 90 degrees">↺</button><button id="prr" title="Turn right 90°" aria-label="Turn right 90 degrees">↻</button><span class="gap"></span><input id="prot" type="number" step="any" value="${+rotOf(f).toFixed(2)}" aria-label="Rotation in degrees" title="Degrees, counter-clockwise (like Illustrator)"><span class="deg">°</span></div>
   <label class="chk"><input type="checkbox" id="pbg" ${f.bg?'checked':''}> White box behind text</label>
   ${f.bg?`<div class="row" style="align-items:end"><div><label for="ppad">Box margin (pt)</label><input id="ppad" type="number" min="0" max="100" step="0.5" value="${f.pad??2}"></div><p class="h" style="flex:1.4">Covers the artwork under the field. Drag the field's corner to change the box width.</p></div>`:''}
   <details id="pmore" ${S.moreOpen||(loaded&&S.fontMsg)?'open':''}><summary>More options</summary>
@@ -478,6 +484,9 @@ function props(){
   p.querySelectorAll('[data-ink]').forEach(inp=>inp.oninput=()=>{
     const v=fieldCmyk(f).slice();v[+inp.dataset.ink]=Math.max(0,Math.min(100,+inp.value||0));
     f.cmyk=v;f.color=cmykHex(v);$('pk').style.background=f.color;layerOnly()});
+  const turn=dir=>{const r=rotOf(f),n=dir>0?Math.floor(r/90+1e-6)*90+90:Math.ceil(r/90-1e-6)*90-90;set('rot',(n%360+360)%360)}; // to the next quarter turn
+  $('prl').onclick=()=>turn(1);$('prr').onclick=()=>turn(-1);
+  $('prot').oninput=e=>{const v=+e.target.value;if(e.target.value.trim()!==''&&isFinite(v)){f.rot=(v%360+360)%360;layerOnly()}};
   $('pb').onclick=()=>set('b',!f.b);$('pi').onclick=()=>set('i',!f.i);
   p.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>set('al',b.dataset.al));
   $('pmore').ontoggle=e=>{S.moreOpen=e.target.open};
@@ -874,8 +883,14 @@ function wrapLines(fi,text,size,maxW){
   }
   return out;
 }
-// PDF drawing instructions for one field on one record. Positions use the screen layout: y grows downwards.
+// PDF drawing instructions for one field on one record, turned like on screen (around the middle of the first line).
 function fieldPdf(f,text,fi){
+  const r=rotOf(f);if(!r)return fieldBody(f,text,fi);
+  const a=r*Math.PI/180,c=Math.cos(a),s=Math.sin(a),qx=f.x+f.w/2,qy=-(f.y+f.size*.575),q6=v=>String(Math.round(v*1e6)/1e6);
+  return 'q '+[c,s,-s,c].map(q6).join(' ')+' '+fmt(qx-c*qx+s*qy)+' '+fmt(qy-s*qx-c*qy)+' cm\n'+fieldBody(f,text,fi)+'Q\n';
+}
+// The field unturned. Positions use the screen layout: y grows downwards.
+function fieldBody(f,text,fi){
   text=String(text??'').replace(/\r\n?/g,'\n').replace(/\t/g,' ');
   // White box behind the text: the field's width and the text's height, plus the margin, in white (no ink)
   const box=n=>{if(!f.bg)return '';const p=f.pad??2,h=n*sz*1.15+2*p;return 'q 0 0 0 0 k '+fmt(f.x-p)+' '+fmt(-(f.y-p)-h)+' '+fmt(f.w+2*p)+' '+fmt(h)+' re f Q\n'};
@@ -1167,11 +1182,29 @@ $('rulerY').onpointerdown=e=>guideDrag(e,{axis:'x'}); // the left ruler makes ve
 $('wrap').addEventListener('scroll',()=>{drawRulers();drawGuides()});
 // A field's height and first-line baseline on screen, in artwork units
 function fieldBox(f){const el=S.els&&S.els.get(f.id);if(!el)return{h:0,bl:0};const b=el.querySelector('.bl');return{h:el.offsetHeight/S.z,bl:b?b.offsetTop/S.z:0}}
+// Rotation: f.rot is in degrees, counter-clockwise like Illustrator. A field turns around the middle of its first line,
+// so a one-line field turns around its centre and stays where it is.
+const rotOf=f=>((+f.rot||0)%360+360)%360;
+function setRot(d,f){const r=rotOf(f),h=d.querySelector('.hd');
+  d.style.transform=r?`rotate(${-r}deg)`:'';d.style.transformOrigin=r?`${f.w/2*S.z}px ${f.size*.575*S.z}px`:'';
+  const a=r%180;if(h)h.style.cursor=a<22.5||a>157.5?'ew-resize':a<67.5?'nesw-resize':a<112.5?'ns-resize':'nwse-resize'}
+// Where a point of the field (measured in the unturned field, from its top left) sits on the page
+function toPage(f,lx,ly){const t=-rotOf(f)*Math.PI/180,c=Math.cos(t),s=Math.sin(t),u=lx-f.w/2,v=ly-f.size*.575;
+  return{x:f.x+f.w/2+u*c-v*s,y:f.y+f.size*.575+u*s+v*c}}
+// The points of a field that snap: left, centre and right, top, middle and bottom of its outline as it sits on the page, and its first baseline
+function snapPts(f){const b=fieldBox(f),h=b.h||f.size*1.15;
+  if(!rotOf(f))return{xs:[f.x,f.x+f.w/2,f.x+f.w],ys:[f.y,f.y+h/2,f.y+h,f.y+b.bl]};
+  const cs=[[0,0],[f.w,0],[0,h],[f.w,h]].map(([a,c])=>toPage(f,a,c)),X=cs.map(p=>p.x),Y=cs.map(p=>p.y);
+  const x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),xs=[x0,(x0+x1)/2,x1],ys=[y0,(y0+y1)/2,y1];
+  const b0=toPage(f,0,b.bl),b1=toPage(f,f.w,b.bl); // a baseline turned upright snaps sideways
+  if(Math.abs(b0.x-b1.x)<.01)xs.push(b0.x);else if(Math.abs(b0.y-b1.y)<.01)ys.push(b0.y);
+  return{xs,ys};
+}
 // What a moving field can snap to: guides, the artwork's edges and centre, and the edges, centres and baselines of the other fields on this page
 function snapTargets(f){
   const xs=[0,S.w/2,S.w],ys=[0,S.h/2,S.h];
   S.guides.forEach(g=>(g.axis==='x'?xs:ys).push(g.pos));
-  S.fields.filter(o=>o!==f&&onPage(o)).forEach(o=>{const b=fieldBox(o);xs.push(o.x,o.x+o.w/2,o.x+o.w);ys.push(o.y,o.y+b.h/2,o.y+b.h,o.y+b.bl)});
+  S.fields.filter(o=>o!==f&&onPage(o)).forEach(o=>{const p=snapPts(o);xs.push(...p.xs);ys.push(...p.ys)});
   return{xs,ys};
 }
 // The closest target within 6 screen pixels of any of the field's points
