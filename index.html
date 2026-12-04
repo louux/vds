@@ -361,7 +361,7 @@ function addField(o){
   const mine=S.fields.filter(onPage),last=mine[mine.length-1],size=Math.max(10,Math.round(S.w/30));
   let x=S.w*.1,y=S.h*.1;
   if(last){x=last.x;y=last.y+last.size*1.8;if(y+size*1.2>S.h)y=S.h*.1+(mine.length%8)*size*.6}
-  const f={id:++S.n,x,y,w:S.w*.5,col:S.cols.find(c=>!mine.some(m=>m.col===c))||S.cols[0]||'',text:'New text',font:'Archivo',size,cmyk:[0,0,0,100],color:'#000000',b:false,i:false,al:'left',pg:S.pg,...o};
+  const f={id:++S.n,x,y,w:S.w*.5,col:S.cols.find(c=>!mine.some(m=>m.col===c))||S.cols[0]||'',text:'New text',font:'Archivo',size,cmyk:[60,40,40,100],color:'#000000',b:false,i:false,al:'left',pg:S.pg,...o};
   S.fields.push(f);S.sel=f.id;render();return f;
 }
 // Shrink to fit: keep the text on one line and make it smaller only if it is wider than the field.
