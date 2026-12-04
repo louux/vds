@@ -377,6 +377,7 @@ function render(){
   S.fields.filter(onPage).forEach(f=>{
     const d=document.createElement('div');d.className='f'+(f.id===S.sel?' sel':'');
     Object.assign(d.style,{left:f.x*S.z+'px',top:f.y*S.z+'px',width:f.w*S.z+'px',fontFamily:`'${fontInfo(f.font).css}',sans-serif`,fontSize:f.size*S.z+'px',color:f.color,fontWeight:f.b?700:400,fontStyle:f.i?'italic':'normal',textAlign:f.al});
+    if(f.bg){d.style.background='#fff';d.style.boxShadow=`0 0 0 ${(f.pad??2)*S.z}px #fff`} // white box: the field's width, text height, plus the margin all round
     d.textContent=val(f)||'\u00a0';
     const h=document.createElement('i');h.className='hd';d.appendChild(h);
     d.onpointerdown=e=>{
@@ -417,6 +418,8 @@ function props(){
   <label>Style</label>
   <div class="seg"><button id="pb" class="${f.b?'on':''}" title="Bold" aria-label="Bold" aria-pressed="${f.b}"><b>B</b></button><button id="pi" class="${f.i?'on':''}" title="Italic" aria-label="Italic" aria-pressed="${f.i}"><i>I</i></button><span class="gap"></span>
   ${['left','center','right'].map(a=>`<button data-al="${a}" class="${f.al===a?'on':''}" title="Align ${a}" aria-label="Align ${a}" aria-pressed="${f.al===a}"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><path d="${ALIGN[a]}" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`).join('')}</div>
+  <label class="chk"><input type="checkbox" id="pbg" ${f.bg?'checked':''}> White box behind text</label>
+  ${f.bg?`<div class="row" style="align-items:end"><div><label for="ppad">Box margin (pt)</label><input id="ppad" type="number" min="0" max="100" step="0.5" value="${f.pad??2}"></div><p class="h" style="flex:1.4">Covers the artwork under the field. Drag the field's corner to change the box width.</p></div>`:''}
   <details id="pmore" ${S.moreOpen||(loaded&&S.fontMsg)?'open':''}><summary>More options</summary>
   ${loaded?`<label class="btn big" for="fontIn">Load font file</label>${msg||'<p class="h">Use your own .ttf, .otf or .woff font. Pick the Regular, Bold and Italic files together.</p>'}`:''}
   ${f.col?lenInfo(f.col):''}
@@ -431,6 +434,8 @@ function props(){
   $('pfont').onchange=e=>set('font',e.target.value);
   $('ps').oninput=e=>{f.size=+e.target.value||10;layerOnly()};
   $('pfit').onchange=e=>{f.fit=e.target.checked;render()};
+  $('pbg').onchange=e=>{f.bg=e.target.checked;if(f.pad===undefined)f.pad=2;render()};
+  if($('ppad'))$('ppad').oninput=e=>{f.pad=Math.max(0,+e.target.value||0);layerOnly()};
   $('pk').oninput=e=>{f.color=e.target.value;layerOnly()};
   $('pb').onclick=()=>set('b',!f.b);$('pi').onclick=()=>set('i',!f.i);
   p.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>set('al',b.dataset.al));
@@ -813,14 +818,17 @@ function wrapLines(fi,text,size,maxW){
 // PDF drawing instructions for one field on one record. Positions use the screen layout: y grows downwards.
 function fieldPdf(f,text,fi){
   text=String(text??'').replace(/\r\n?/g,'\n').replace(/\t/g,' ');
-  if(!text.trim())return '';
+  // White box behind the text: the field's width and the text's height, plus the margin, in white (no ink)
+  const box=n=>{if(!f.bg)return '';const p=f.pad??2,h=n*sz*1.15+2*p;return 'q 0 0 0 0 k '+fmt(f.x-p)+' '+fmt(-(f.y-p)-h)+' '+fmt(f.w+2*p)+' '+fmt(h)+' re f Q\n'};
+  let sz=f.size;
+  if(!text.trim())return box(1);
   let size=f.size,lines;
   if(f.fit){ // Shrink to fit: one line, smaller only when wider than the field
     lines=text.split('\n');const w=Math.max(...lines.map(l=>widthOf(fi,l,size)));
     if(w>f.w+0.5)size=size*f.w/w*0.995;
   }else lines=wrapLines(fi,text,size,f.w);
   const lh=size*1.15,base=(lh-(fi.asc+fi.desc)*size)/2+fi.asc*size,[c,m,y,k]=cmyk(f.color).map(fmt);
-  let s='BT /'+fi.key+' '+fmt(size)+' Tf '+c+' '+m+' '+y+' '+k+' k\n';
+  sz=size;let s=box(lines.length)+'BT /'+fi.key+' '+fmt(size)+' Tf '+c+' '+m+' '+y+' '+k+' k\n';
   if(fi.fakeB){ // imitation bold: outline the letters too, like the browser does
     const r=size<=9?1/24:size>=36?1/32:1/24+(size-9)/27*(1/32-1/24);
     s+=c+' '+m+' '+y+' '+k+' K '+fmt(size*r)+' w 2 Tr\n';

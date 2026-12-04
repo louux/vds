@@ -14,6 +14,7 @@ Load your artwork, connect a spreadsheet (or set up numbering), place text field
   - text before and after
   - check digits (MOD 7, MOD 9, MOD 10 Luhn, MOD 11)
 - **Text fields:** place, move and resize. Link each field to a column, the number or fixed text. Set the font, size, color, bold, italic and alignment.
+- **White box behind text:** tick it in a field's settings to put a white box behind the text, for example when a numbered job has no white space for the number. The box is as wide as the field and as tall as the text, plus a margin you choose. In the PDF it's paper white (no ink) and covers the artwork underneath.
 - **Length check:** see the shortest and longest entry in a column and jump straight to it.
 - **Shrink to fit:** optionally keep long text on one line by shrinking it to fit the field.
 - **PDF check:** a button under the artwork that opens a list of the CMYK values, RGB and spot colors, and transparency used, plus the media, crop, bleed, trim and art boxes in inches.
