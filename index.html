@@ -206,6 +206,7 @@ aside.r{width:270px;border-left:1px solid var(--line);gap:0}
     <div class="lock">Ready once you have artwork and data.</div>
     <div class="sb">
       <div class="ok" id="expInfo">Click Export PDF (top right) for one PDF with every record, the same size as the artwork.</div>
+      <label class="chk" title="Each letter is written out in full instead of stored once and reused. Illustrator then opens plain shapes instead of a clipping group per letter. Makes bigger files."><input type="checkbox" id="plainShapes"> Plain shapes (for editing in Illustrator)</label>
       <div id="expProg" hidden><progress id="expBar" max="1" value="0"></progress><button id="expStop">Cancel</button></div>
     </div>
   </section>
@@ -827,13 +828,13 @@ async function exportFont(face,name){
   return{font,name,upm:font.unitsPerEm,asc:font.ascent/font.unitsPerEm,desc:-font.descent/font.unitsPerEm,cache:new Map(),glyphs:new Map(),fakeB:face.fakeB,fakeI:face.fakeI};
 }
 // A letter shape as PDF drawing instructions, in font units (y goes up). Curves from TrueType fonts are turned into PDF curves.
-function glyphPath(g){
-  let s='',x=0,y=0;const n=v=>String(Math.round(v*100)/100);
+function glyphPath(g,dx=0,dy=0){ // dx, dy: move the letter by this much (font units)
+  let s='',x=0,y=0;const r=v=>String(Math.round(v*100)/100),n=(v,k)=>r(v+(k%2?dy:dx));
   for(const {command:c,args:a} of g.path.commands){
-    if(c==='moveTo'){s+=n(a[0])+' '+n(a[1])+' m\n';[x,y]=a}
-    else if(c==='lineTo'){s+=n(a[0])+' '+n(a[1])+' l\n';[x,y]=a}
+    if(c==='moveTo'){s+=n(a[0],0)+' '+n(a[1],1)+' m\n';[x,y]=a}
+    else if(c==='lineTo'){s+=n(a[0],0)+' '+n(a[1],1)+' l\n';[x,y]=a}
     else if(c==='quadraticCurveTo'){const [qx,qy,ex,ey]=a;
-      s+=n(x+2/3*(qx-x))+' '+n(y+2/3*(qy-y))+' '+n(ex+2/3*(qx-ex))+' '+n(ey+2/3*(qy-ey))+' '+n(ex)+' '+n(ey)+' c\n';x=ex;y=ey}
+      s+=n(x+2/3*(qx-x),0)+' '+n(y+2/3*(qy-y),1)+' '+n(ex+2/3*(qx-ex),0)+' '+n(ey+2/3*(qy-ey),1)+' '+n(ex,0)+' '+n(ey,1)+' c\n';x=ex;y=ey}
     else if(c==='bezierCurveTo'){s+=a.map(n).join(' ')+' c\n';x=a[4];y=a[5]}
     else if(c==='closePath')s+='h\n';
   }
@@ -847,7 +848,8 @@ function shape(fi,text){
   r={run,w,miss};if(fi.cache.size>5000)fi.cache.clear();fi.cache.set(text,r);return r;
 }
 const widthOf=(fi,t,size)=>shape(fi,t).w*size/fi.upm;
-// Draw one line as outlines, letter by letter with kerning. Each letter shape is stored once in the PDF and reused (keeps files small).
+// Draw one line as outlines, letter by letter with kerning. Each letter shape is stored once in the PDF and reused (keeps files small),
+// unless "Plain shapes" is ticked: then each letter is written out in full, which Illustrator opens without clipping groups.
 // Positions are in font units, starting at the beginning of the line.
 let expRec=0; // record being exported, for the missing-letters warning
 function drawGlyphs(fi,text){
@@ -855,7 +857,8 @@ function drawGlyphs(fi,text){
   for(const c of miss)if(!fi.missing.has(c))fi.missing.set(c,expRec+1); // letters not in the font file: they would print blank
   run.glyphs.forEach((g,k)=>{
     const pos=run.positions[k];
-    if(g.id&&g.path.commands.length){ // skip spaces and missing letters
+    if(g.id&&g.path.commands.length&&S.plainOut)out+=glyphPath(g,pen+pos.xOffset,pos.yOffset)+(fi.fakeB?'B':'f')+'\n'; // plain shapes: the whole letter, every time
+    else if(g.id&&g.path.commands.length){ // skip spaces and missing letters
       let name=fi.glyphs.get(g.id);
       if(!name){name=fi.key+'g'+g.id;fi.glyphs.set(g.id,name);fi.addGlyph(name,g)}
       out+='q 1 0 0 1 '+fmt(pen+pos.xOffset)+' '+fmt(pos.yOffset)+' cm /'+name+' Do Q\n';
@@ -930,6 +933,7 @@ async function exportPdf(){
     catch(e){if(e.name==='AbortError')return;info.textContent='Could not save: '+e.message;return}
   }
   const job=S.exp={stop:false},rows=S.rows,fields=JSON.parse(JSON.stringify(S.fields)),pages=S.pages,t0=performance.now();
+  S.plainOut=$('plainShapes').checked; // read once, so ticking it mid-export changes nothing
   const bar=$('expBar'),show=on=>{$('expProg').hidden=!on;$('expBtn').disabled=on};
   show(true);bar.removeAttribute('value');info.textContent='Getting ready…';
   try{
@@ -1045,7 +1049,7 @@ async function saveProject(){
     source:S.sheet?'sheet':S.numOpen?'num':null,
     spreadsheet:S.sheet?{name:S.sheet.name||'',columns:S.sheet.cols,rows:S.sheet.rows}:null,
     numbering,
-    fields:S.fields,nextFieldId:S.n,guides:S.guides
+    fields:S.fields,nextFieldId:S.n,guides:S.guides,plainShapes:$('plainShapes').checked
   };
   const blob=new Blob([JSON.stringify(project)],{type:'application/json'});
   const name=(S.projName||S.art.name.replace(/\.[^.]+$/,''))+'.apvd';
@@ -1079,6 +1083,7 @@ async function openProject(file){
     S.numOpen=true;applyNumbering();
   }else rebuild();
   S.fields=Array.isArray(p.fields)?p.fields:[];
+  $('plainShapes').checked=!!p.plainShapes;
   S.guides=Array.isArray(p.guides)?p.guides.filter(g=>(g.axis==='x'||g.axis==='y')&&isFinite(g.pos)):[];
   S.n=Math.max(p.nextFieldId||0,...S.fields.map(f=>f.id||0));
   S.idx=Math.max(0,Math.min(p.record||0,S.rows.length-1));
